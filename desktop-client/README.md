@@ -1,57 +1,59 @@
-# desktop-client（实验性）
+# desktop-client (experimental)
 
-轻量的 Windows / macOS eSCL（AirScan）桌面扫描客户端，使用 Rust + egui 编写。功能：
+English | [简体中文](README.zh-CN.md)
 
-- 进纸器连续扫描
-- 实验性的强制双面请求
-- 页面预览、排序和删除
-- 导出多页 PDF
+A lightweight eSCL (AirScan) desktop scanning client for Windows and macOS, written in Rust + egui. Features:
 
-界面是浅色卡片式，参考了 macOS 的简洁风格，但不是原生 macOS 控件。
+- Continuous scanning from the document feeder
+- Experimental forced double-sided request
+- Page preview, reordering and deletion
+- Multi-page PDF export
 
-可以连接 [escl-usb-bridge](../escl-usb-bridge/)，也可以连接任何不需要身份认证的 eSCL 服务。日常使用更推荐 escl-usb-bridge 自带的网页扫描页，它的功能更全，也不需要安装。
+The light, card-style interface borrows from macOS's clean look, but doesn't use native macOS controls. The interface is in Chinese.
 
-## 构建和运行
+It can connect to [escl-usb-bridge](../escl-usb-bridge/) or to any eSCL service that needs no authentication. For everyday use, the web scanning page built into escl-usb-bridge is the better choice: it has more features and needs no installation.
 
-安装 Rust 工具链后，在本目录运行：
+## Build and run
+
+With the Rust toolchain installed, run in this directory:
 
 ```sh
 cargo run --release
-cargo test            # 协议解析和 PDF 导出测试
+cargo test            # protocol parsing and PDF export tests
 ```
 
-产物：
+Output:
 
-- Windows：`target/release/hpscan.exe`，运行时没有控制台窗口
-- macOS：`target/release/hpscan`
+- Windows: `target/release/hpscan.exe`, runs without a console window
+- macOS: `target/release/hpscan`
 
-macOS 版必须在 macOS 上构建，目前没有签名、公证或安装包。
+The macOS build must be made on macOS. There is no signing, notarization or installer yet.
 
-## 连接扫描仪
+## Connect to a scanner
 
-在地址栏输入完整的 eSCL 地址，比如 `http://192.168.1.1:8090/eSCL`，再点"连接"。
+Enter the full eSCL address in the address field, for example `http://192.168.1.1:8090/eSCL`, and click "连接设备" (connect device).
 
-- 只支持不需要 HTTP 身份认证的 eSCL 服务。路由器后台的账号密码不是扫描接口的凭据，本程序不会使用或保存它们；地址里带用户名密码会被拒绝。
-- HTTPS 使用正常的证书验证，没有跳过证书验证的选项。
+- Only eSCL services without HTTP authentication are supported. The router's admin account is not a credential for the scan endpoint, and this program never uses or stores it; an address with a user name or password in it is rejected.
+- HTTPS uses normal certificate validation. There is no option to skip it.
 
-把纸放进进纸器，选择"输稿器 · 单面"，点"开始扫描"。扫完后可以追加扫描、排序，再导出 PDF。页面只保存在内存里，关闭程序前一定要导出。
+Put paper in the feeder, choose "输稿器 · 单面" (feeder, single-sided) and click "开始扫描" (start scan). Afterwards you can scan more, reorder pages and export a PDF. Pages are kept in memory only, so export before you close the program.
 
-**强制双面（实验性）：** 选择"输稿器 · 强制双面"时，程序会先弹出警告让你确认，然后发送 `scan:Duplex=true`。如果扫描服务只报告了 `AdfSimplexInputCaps`，就不能保证正反两面都会返回，可能失败，也可能只返回正面。请先用少量纸试扫并核对页数。
+**Forced double-sided (experimental):** if you choose "输稿器 · 强制双面" (feeder, forced double-sided), the program first shows a warning and asks for confirmation, then sends `scan:Duplex=true`. If the scan service only reports `AdfSimplexInputCaps`, there's no guarantee you get both sides; the scan may fail or return front sides only. Try a few sheets first and check the page count.
 
-**HTTP 409 的处理：** `NextDocument` 返回 HTTP 409 时，程序会读取 `ScannerStatus`。只有同时满足下面三个条件，才把 409 当作正常结束；否则报告错误。
+**HTTP 409 handling:** when `NextDocument` returns HTTP 409, the program reads `ScannerStatus`. It treats the 409 as a normal end only if all three of these hold; otherwise it reports an error.
 
-- 对应任务的状态是 `Completed`
-- 原因是 `JobCompletedSuccessfully`
-- 打印机记录的已完成页数不少于已收到的页数
+- The matching job's state is `Completed`
+- The reason is `JobCompletedSuccessfully`
+- The printer's count of completed pages is at least the number of pages received
 
-## 当前限制
+## Current limitations
 
-- 只验证过设备能力和进纸器装纸状态的只读接口，还没有用这个客户端在真实设备上发起过扫描任务。单面和双面的扫描结果都需要实测。
-- 暂不支持：
-  - 取消进行中的任务
-  - 扫描仪自动发现
-  - 身份认证
-  - 灰度模式
-  - 导出单页图片
-  - macOS 签名安装包
-- PDF 页面使用 RGB JPEG。程序可以读取 JPEG、PNG、TIFF 格式的页面，导出时统一转成 JPEG。
+- Only the read-only endpoints for device capabilities and feeder status have been verified. This client hasn't yet run a scan job on a real device, so single- and double-sided scanning still need real-world testing.
+- Not supported yet:
+  - Canceling a running job
+  - Automatic scanner discovery
+  - Authentication
+  - Grayscale mode
+  - Exporting single page images
+  - A signed macOS installer
+- PDF pages are RGB JPEG. The program can read JPEG, PNG and TIFF pages and converts them all to JPEG on export.

@@ -1,87 +1,88 @@
 # openwrt-escl-usb-bridge
 
-把 USB 接在 OpenWrt 路由器上的 HP 多功能一体机的**扫描**功能共享到局域网：
+English | [简体中文](README.zh-CN.md)
 
-- 浏览器打开 `http://<路由器IP>:8090/` 就能扫描，多页文档自动合成 PDF。
-- Windows、macOS、手机可以通过 eSCL（AirScan）自动发现这台扫描仪。
+Share the **scanner** of an HP multifunction printer that is plugged into the USB port of an OpenWrt router:
 
-不需要 SANE、hplip，也不需要 HP 闭源插件。主程序是一个约 100 KB 的静态程序。
+- Open `http://<router-ip>:8090/` in a browser and scan. Multi-page documents are combined into one PDF.
+- Windows, macOS and phones can discover the scanner automatically via eSCL (AirScan).
 
-> **English summary.** A tiny static C daemon for OpenWrt that shares the scanner of a USB-attached HP MFP on the LAN. Many HP printers run the same eSCL (AirScan) server on their USB "IPP over USB" interfaces as on their network port, so the bridge simply forwards HTTP requests over USB. No SANE, hplip or HP binary plugin is needed. It ships a self-contained web scanning page: pages are fetched one by one as JPEG and assembled into a PDF in the browser; scanning can resume after a paper jam. Tested with an HP LaserJet MFP M427fdw on ImmortalWrt 24.10 (aarch64). Docs are in Chinese; issues in English are welcome.
+You don't need SANE, hplip or HP's closed-source plugin. The whole service is one static binary of about 100 KB.
 
-## 为什么做这个
+## Why
 
-打印机接到路由器的 USB 口以后，打印很好解决，用 p910nd 在 9100 端口提供 RAW 打印就行。扫描就麻烦了：
+With the printer on the router's USB port, printing is easy: `p910nd` serves raw printing on TCP port 9100. Scanning is the hard part:
 
-- 常规方案是 SANE + hplip。很多 HP 机型还要装闭源插件，而这个插件没有 ARM 版本，路由器上跑不了。
-- 有些方案会一直占着扫描仪不放。这时打印机网口上的 HP Smart 等客户端就用不了扫描了。
+- The usual route is SANE + hplip. Many HP models also need HP's closed-source plugin, and that plugin has no ARM build, so it can't run on a router.
+- Some setups keep the scanner session open all the time. Then HP Smart and other clients on the printer's own network port can no longer scan.
 
-其实很多 HP 机型的 USB 口上，除了打印接口以外，还有 HTTP-over-USB 通道（标准 IPP-USB，或者 HP 私有的 IPP 通道）。打印机固件在这条通道上运行的 eSCL 扫描服务，和网口上的一模一样。所以只需要一个很薄的转发层：把局域网的 HTTP 请求原样通过 USB 转给打印机，每个请求结束就释放 USB。
+But many HP printers expose more than a print interface on USB. They also have an HTTP-over-USB channel (standard IPP-USB, or HP's own IPP channel), and the printer firmware runs exactly the same eSCL scan server on it as on its network port. So all you need is a thin forwarder: pass each HTTP request from the LAN unchanged over USB, and release the USB interface as soon as the request is done.
 
-## 仓库内容
+## What's in this repository
 
-| 目录 | 内容 |
+| Directory | Contents |
 |---|---|
-| [`escl-usb-bridge/`](escl-usb-bridge/) | **核心。** C 写的 HTTP→USB 转发服务、procd 启动脚本、uci 配置、mDNS 发布、网页扫描页和测试 |
-| [`windows-printer/`](windows-printer/) | Windows 打印客户端安装脚本（p910nd RAW 9100 + HP PCL 6 驱动），会修复 HP 驱动只能手动双面的问题。不含驱动，需要自己从 HP 官网下载 |
-| [`desktop-client/`](desktop-client/) | Rust + egui 写的桌面 eSCL 扫描客户端（实验性） |
-| [`tools/`](tools/) | 排查工具：`usbhttp-probe`（通过 USB 发 HTTP 请求，确认打印机有没有 eSCL）、eSCL 扫描脚本、打印排查脚本、A4 刻度测试页 |
+| [`escl-usb-bridge/`](escl-usb-bridge/) | **The core.** HTTP-to-USB forwarder written in C, procd init script, uci config, mDNS announcement, web scanning page, tests |
+| [`windows-printer/`](windows-printer/) | Windows installer script for the printer (p910nd raw 9100 + HP PCL 6 driver). It fixes the HP driver's "manual duplex only" problem. The driver is not included; download it from HP |
+| [`desktop-client/`](desktop-client/) | Desktop eSCL scanning client in Rust + egui (experimental) |
+| [`tools/`](tools/) | Troubleshooting tools: `usbhttp-probe` (send an HTTP request over USB to check whether a printer has eSCL), an eSCL scan script, print diagnostics, an A4 ruler test page |
 
-## 网页扫描页
+## Web scanning page
 
-- 可以选来源（玻璃板、进纸器单面、进纸器双面）、彩色或灰度、分辨率、纸张大小。
-- **逐页传输：** 每页单独以 JPEG 传输，扫一页显示一页。选 PDF 时由浏览器把各页拼成 PDF，这样不会因为整份 PDF 太大而在传输途中断掉。
-- **继续扫描：** 卡纸或中途取消后，已收到的页面会保留，可以接着扫，最后合成一个 PDF。
-- 可以删除单页，也可以把页面上的全部批次合成一个 PDF。
-- **结束原因：** 告诉你任务是怎么结束的，比如在打印机上取消、卡纸，或者打印机记录的页数比收到的多。
-- 纯前端单文件，不依赖外部资源，路由器断开外网也能用。
+- Choose the source (flatbed, feeder single-sided, feeder double-sided), color or grayscale, resolution and paper size.
+- **Page-by-page transfer:** every page is fetched separately as JPEG and shown as soon as it arrives. In PDF mode the browser assembles the pages into a PDF, so a big job no longer breaks off mid-transfer as one huge PDF.
+- **Continue scanning:** after a paper jam or a cancel, the pages already received are kept. You can scan the rest and still end up with one PDF.
+- Delete single pages, or merge every batch on the page into one PDF.
+- **Clear outcome:** the page tells you how a job ended, for example canceled on the printer, paper jam, or the printer counted more pages than were received.
+- One self-contained HTML file with no external resources, so it works even when the router has no internet access.
+- The interface is currently in Chinese.
 
-## 快速开始
+## Quick start
 
-1. **编译。** 需要 [zig](https://ziglang.org/download/) 0.14，Windows（Git Bash）、Linux、macOS 都可以：
+1. **Build.** You need [zig](https://ziglang.org/download/) 0.14. Windows (Git Bash), Linux and macOS all work:
 
    ```sh
-   sh escl-usb-bridge/build.sh                          # 默认编译 aarch64
-   TARGET=mipsel-linux-musl sh escl-usb-bridge/build.sh # 其他路由器 CPU
+   sh escl-usb-bridge/build.sh                          # aarch64 by default
+   TARGET=mipsel-linux-musl sh escl-usb-bridge/build.sh # other router CPUs
    ```
 
-2. **安装。** 把 `escl-usb-bridge/build/pkg/` 下的文件传到路由器，比如 `/tmp/eub-pkg/`，然后执行：
+2. **Install.** Copy the files in `escl-usb-bridge/build/pkg/` to the router, for example to `/tmp/eub-pkg/`, then run:
 
    ```sh
    sh /tmp/eub-pkg/install.sh
    ```
 
-3. **配置。** 如果打印机不是 M427fdw，改 `/etc/config/escl-usb-bridge` 里的 `usb_id`、`name` 和 `model`。
-4. **使用。** 浏览器打开 `http://<路由器IP>:8090/`。
+3. **Configure.** If your printer is not an M427fdw, change `usb_id`, `name` and `model` in `/etc/config/escl-usb-bridge`.
+4. **Use.** Open `http://<router-ip>:8090/` in a browser.
 
-路由器上要做 mDNS 自动发现的话，需要装 `avahi-daemon`。本程序不依赖 libusb，直接使用内核的 usbdevfs。完整说明见 [escl-usb-bridge/README.md](escl-usb-bridge/README.md)。
+For automatic discovery the router needs `avahi-daemon`. The bridge does not use libusb; it talks to the kernel's usbdevfs directly. See [escl-usb-bridge/README.md](escl-usb-bridge/README.md) for the full documentation.
 
-## 兼容性
+## Compatibility
 
-| | 状态 |
+| | Status |
 |---|---|
-| HP LaserJet MFP M427fdw（USB `03f0:5a2a`）+ ImmortalWrt 24.10.3（aarch64） | 实测可用，扫描和打印可以同时使用 |
-| 其他带 IPP-over-USB（`07/01/04`）或 HP IPP 通道（`ff/09/01`）、固件内置 eSCL 的打印机 | 理论上可用，未测试，欢迎反馈 |
-| 其他 CPU 架构的路由器 | 用 `TARGET=` 交叉编译即可，未实测 |
+| HP LaserJet MFP M427fdw (USB `03f0:5a2a`) + ImmortalWrt 24.10.3 (aarch64) | Tested. Scanning and printing work at the same time |
+| Other printers with IPP-over-USB (`07/01/04`) or an HP IPP channel (`ff/09/01`) and built-in eSCL | Should work, not tested. Reports are welcome |
+| Routers with other CPU architectures | Cross-compile with `TARGET=`, not tested on hardware |
 
-## 打印相关的经验
+## Printing notes
 
-打印不需要本仓库的程序，用 OpenWrt 自带的 `p910nd` 就够了。下面几条是在同一套环境里排查出来的：
+Printing doesn't need anything from this repository; OpenWrt's own `p910nd` is enough. These lessons come from troubleshooting the same setup:
 
-- 9100 端口只能有一个程序占用。旧的 `luci-app-usb-printer` 和 `p910nd` 不要同时启用。前者会在每次 USB 重新枚举后另起一个 p910nd 抢端口。
-- 在 Chrome 里打印网页或 PDF 时，缩放选 **"适合可打印区域"**。"适合纸张大小"会忽略打印机约 4.23 mm 的硬边距，表格边线会被裁掉。
-- HP 驱动新装后可能只能手动双面，用 [`windows-printer/`](windows-printer/) 里的脚本可以修复。
+- Only one program can own port 9100. Don't enable the old `luci-app-usb-printer` together with `p910nd`. The former starts another p910nd after every USB re-enumeration and grabs the port.
+- When printing a web page or PDF from Chrome, set scaling to **"Fit to printable area"**. "Fit to paper" ignores the printer's hard margins of about 4.23 mm, and table borders near the edge get cut off.
+- A freshly installed HP driver may offer only manual duplex. The script in [`windows-printer/`](windows-printer/) fixes that.
 
-## 测试
+## Tests
 
 ```sh
 uv sync
-uv run escl-usb-bridge/test/web_page_test.py     # 网页扫描页：模拟 eSCL 服务 + Playwright（Edge），13 个场景
-cd desktop-client && cargo test                  # 桌面客户端
+uv run escl-usb-bridge/test/web_page_test.py     # web page: mock eSCL server + Playwright (Edge), 13 scenarios
+cd desktop-client && cargo test                  # desktop client
 ```
 
-## 许可证
+## License
 
-[MIT](LICENSE)。
+[MIT](LICENSE).
 
-HP 驱动不在本仓库内，版权归 HP 所有。HP 和 LaserJet 是 HP Inc. 的商标，本项目与 HP 没有关联。
+The HP driver is not part of this repository and is copyrighted by HP. HP and LaserJet are trademarks of HP Inc. This project is not affiliated with HP.

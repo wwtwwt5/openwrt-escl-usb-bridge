@@ -1,176 +1,178 @@
 # escl-usb-bridge
 
-把 USB 接在 OpenWrt 路由器上的 HP 多功能一体机的扫描功能共享到局域网。打印机固件里本来就有 eSCL（AirScan）扫描服务，本程序只负责把局域网的 HTTP 请求通过 USB 原样转给它。
+English | [简体中文](README.zh-CN.md)
 
-- 网页扫描：`http://<路由器IP>:8090/`
-- 标准 eSCL 接口：`http://<路由器IP>:8090/eSCL/`，通过 mDNS（`_uscan._tcp`）自动发现
+Shares the scanner of an HP multifunction printer that is plugged into the USB port of an OpenWrt router. The printer firmware already contains an eSCL (AirScan) scan server; this program only forwards HTTP requests from the LAN to it over USB, unchanged.
 
-## 原理
+- Web scanning page: `http://<router-ip>:8090/`
+- Standard eSCL endpoint: `http://<router-ip>:8090/eSCL/`, discoverable via mDNS (`_uscan._tcp`)
+
+## How it works
 
 ```
-局域网电脑/手机 ──HTTP──▶ escl-usb-bridge ──USB（IPP-over-USB 接口）──▶ 打印机固件自带的 eSCL 服务
-                        （路由器 :8090）                                    ▲
-打印机网口上的其他客户端（比如 HP Smart）───────────────────────────────────┘
+LAN computer / phone ──HTTP──▶ escl-usb-bridge ──USB (IPP-over-USB interface)──▶ eSCL server in the printer firmware
+                              (router :8090)                                         ▲
+Other clients on the printer's network port (e.g. HP Smart) ─────────────────────────┘
 ```
 
-以实测的 HP LaserJet MFP M427fdw 为例，USB 口上有 7 个接口：
+The tested HP LaserJet MFP M427fdw has 7 interfaces on its USB port:
 
-| 接口 | 用途 |
+| Interface | Purpose |
 |---|---|
-| 0 | HP SCAN（私有扫描协议，本程序不用） |
-| 1 | 打印（内核 usblp 驱动，p910nd 使用） |
-| 2 | 传真 |
-| 3、4 | LEDM（HP 的设备管理接口） |
-| 5、6 | IPP（HTTP over USB 通道） |
+| 0 | HP SCAN (proprietary scan protocol, not used here) |
+| 1 | Printing (kernel usblp driver, used by p910nd) |
+| 2 | Fax |
+| 3, 4 | LEDM (HP's device management interface) |
+| 5, 6 | IPP (HTTP-over-USB channel) |
 
-接口 5、6 是 HTTP over USB 通道。打印机固件在这两个接口上提供的 eSCL 扫描服务，和网口上的版本完全相同。本程序按接口类型自动选通道，不写死接口号，支持两种接口：
+Interfaces 5 and 6 carry HTTP over USB, and on them the printer firmware serves exactly the same eSCL scan service as on its network port. The bridge picks a channel by interface class rather than by a fixed interface number. It supports two kinds:
 
-- HP 私有 IPP 通道：类/子类/协议为 `ff/09/01`
-- 标准 IPP-USB：`07/01/04`
+- HP's own IPP channel: class/subclass/protocol `ff/09/01`
+- Standard IPP-USB: `07/01/04`
 
-不需要 SANE、hpaio，也不需要 HP 闭源插件。
+No SANE, no hpaio, no HP closed-source plugin.
 
-**设计要点**
+**Design rules**
 
-- 只在一次 HTTP 请求期间打开设备、认领一个接口，请求结束马上释放。空闲时对 USB 没有任何占用。
-- 扫描任务由打印机固件统一排队。本服务和网口上的其他客户端是平等的客户端，共用同一个任务队列，在 `/eSCL/ScannerStatus` 里能同时看到双方的任务。
-- 任务完成，或者客户端中途离开，打印机都会自己释放扫描仪。实测客户端放弃后约 30 秒自动取消。传输过程中客户端断开时，本服务还会主动 `DELETE` 掉这个任务。
-- 已绑定内核驱动的接口（打印接口上的 usblp）一律不碰，打印不受影响。
-- 每次请求都通过 sysfs 重新查找设备。打印机睡眠唤醒时会断开 USB 重新枚举，设备号会变，这种情况不需要重启服务。
-- 只转发 `/eSCL/...` 和打印机图标，打印机自带的管理网页不对外暴露。
+- The device is opened and one interface claimed only for the duration of a single HTTP request, then released. While idle, the bridge holds nothing on USB.
+- The printer firmware queues scan jobs itself. The bridge and the clients on the printer's network port are equal clients sharing one job queue; `/eSCL/ScannerStatus` shows jobs from both sides.
+- When a job finishes, or a client goes away, the printer releases the scanner on its own. In testing it canceled an abandoned job after about 30 seconds. If a client disconnects mid-transfer, the bridge also `DELETE`s the job itself.
+- Interfaces bound to a kernel driver (usblp on the print interface) are never touched, so printing is not affected.
+- The device is looked up through sysfs for every request. The printer drops off USB and re-enumerates when it wakes from sleep, and its device number changes; no restart is needed.
+- Only `/eSCL/...` and the printer icon are forwarded. The printer's embedded admin web pages are not exposed.
 
-## 网页扫描页
+## Web scanning page
 
-`files/www/index.html` 是纯前端页面，不依赖任何外部资源。
+`files/www/index.html` is a pure front-end page with no external resources. Its interface is currently in Chinese.
 
-- **扫描参数：** 来源（玻璃板、进纸器单面、进纸器双面）、彩色或灰度、A4 或 Letter，分辨率按打印机上报的能力列出。
-- **逐页传输：** 不管选 PDF 还是 JPEG，都向打印机逐页请求 JPEG，扫一页显示一页。选 PDF 时由浏览器把各页拼成 PDF。
-  - 这样做的原因：打印机在 PDF 模式下会把整叠纸作为一个很大的 PDF 一次性返回。实测有客户端在接收到大约 10 MiB 时断开连接，浏览器报 `fetch failed`，前面扫好的页也全部丢失。
-- **继续扫描：** 卡纸或中途取消后，已经收到的页会保留。点"继续扫描"，新扫的页接在上一份后面，最后合成一个 PDF。
-- **整理和合并：** 每页可以单独删除。"全部合成一个 PDF"会把页面上所有批次合成一个文件。
-- **结束原因：** 说明任务是怎么结束的，比如在打印机面板上取消、进纸器卡纸，或者打印机记录的页数比收到的多。
-- **防误操作：** 扫描进行中关闭页面会弹出提醒。
+- **Scan settings:** source (flatbed, feeder single-sided, feeder double-sided), color or grayscale, A4 or Letter. Resolutions are listed from the printer's reported capabilities.
+- **Page-by-page transfer:** whether you choose PDF or JPEG, the page asks the printer for one JPEG per page and shows each page as it arrives. In PDF mode the browser assembles the pages into a PDF.
+  - Why: in PDF mode the printer returns a whole stack of paper as one very large PDF. In testing, a client dropped the connection at about 10 MiB, the browser reported `fetch failed`, and every page scanned so far was lost.
+- **Continue scanning:** after a paper jam or a cancel, the pages already received are kept. "继续扫描" (continue scanning) appends the new pages to the previous document, and you still get one PDF at the end.
+- **Edit and merge:** delete any single page. "全部合成一个 PDF" (merge all into one PDF) combines every batch on the page into one file.
+- **Outcome:** explains how a job ended, for example canceled on the printer's panel, a feeder jam, or the printer counted more pages than were received.
+- **Guard:** closing the page while a scan is running asks for confirmation.
 
-## 文件
+## Files
 
-| 路由器上的路径 | 来源 | 说明 |
+| Path on the router | Source | Description |
 |---|---|---|
-| `/usr/sbin/escl-usb-bridge` | `src/escl-usb-bridge.c` | 主程序，静态编译（musl），约 100 KB |
-| `/etc/init.d/escl-usb-bridge` | `files/escl-usb-bridge.init` | procd 启动脚本，START=96，崩溃后自动重启 |
-| `/etc/config/escl-usb-bridge` | `files/escl-usb-bridge.config` | uci 配置，升级安装时保留原有配置 |
-| `/usr/share/escl-usb-bridge/index.html` | `files/www/index.html` | 网页扫描页 |
-| `/etc/avahi/services/escl-usb-scanner.service` | 启动脚本生成 | mDNS 发布，服务停止时删除 |
+| `/usr/sbin/escl-usb-bridge` | `src/escl-usb-bridge.c` | Main program, statically linked (musl), about 100 KB |
+| `/etc/init.d/escl-usb-bridge` | `files/escl-usb-bridge.init` | procd init script, START=96, restarted automatically if it crashes |
+| `/etc/config/escl-usb-bridge` | `files/escl-usb-bridge.config` | uci config; an existing config is kept on upgrade |
+| `/usr/share/escl-usb-bridge/index.html` | `files/www/index.html` | Web scanning page |
+| `/etc/avahi/services/escl-usb-scanner.service` | generated by the init script | mDNS announcement; removed when the service stops |
 
-安装脚本会把程序、启动脚本和网页目录加入 `/etc/sysupgrade.conf`（`/etc/config` 本来就会保留），升级固件时如果选择保留配置，这些文件不会丢失。mDNS 发布文件每次启动时都会重新生成。如果升级后服务没有自动启动，执行一次 `/etc/init.d/escl-usb-bridge enable` 和 `/etc/init.d/escl-usb-bridge start`。
+The install script adds the program, the init script and the web directory to `/etc/sysupgrade.conf` (`/etc/config` is always kept), so they survive a firmware upgrade that keeps settings. The mDNS file is regenerated at every start. If the service does not start after an upgrade, run `/etc/init.d/escl-usb-bridge enable` and `/etc/init.d/escl-usb-bridge start` once.
 
-## 编译、安装、卸载
+## Build, install, uninstall
 
-编译需要 [zig](https://ziglang.org/download/) 0.14，用它交叉编译成静态程序，Windows、Linux、macOS 上都能编译：
-
-```sh
-sh build.sh                                    # zig 在 PATH 里，默认编译 aarch64
-ZIG=/path/to/zig sh build.sh                   # 指定 zig 的路径
-TARGET=mipsel-linux-musl sh build.sh           # 其他路由器 CPU：arm-linux-musleabihf、x86_64-linux-musl 等
-```
-
-产物在 `build/pkg/`，里面包含程序、启动脚本、配置和网页。把这个目录下的所有文件传到路由器（比如 `/tmp/eub-pkg/`），然后执行：
+You need [zig](https://ziglang.org/download/) 0.14, which cross-compiles a static binary from Windows, Linux or macOS:
 
 ```sh
-sh /tmp/eub-pkg/install.sh          # 安装或升级，会设置开机自启并启动服务
-sh /tmp/eub-pkg/uninstall.sh        # 卸载；加 --purge 会连配置一起删除
+sh build.sh                                    # zig on PATH, builds for aarch64 by default
+ZIG=/path/to/zig sh build.sh                   # explicit path to zig
+TARGET=mipsel-linux-musl sh build.sh           # other router CPUs: arm-linux-musleabihf, x86_64-linux-musl, ...
 ```
 
-路由器需要满足：
+The output goes to `build/pkg/`: program, init script, config and web page. Copy everything in that directory to the router (for example to `/tmp/eub-pkg/`) and run:
 
-- 有 USB 口，并且已经加载 USB 驱动（OpenWrt 默认就有 `kmod-usb-core`）。
-- 想让电脑和手机自动发现扫描仪的话，还要安装 `avahi-daemon`（`avahi-dbus-daemon` 或 `avahi-nodbus-daemon` 都可以）。
+```sh
+sh /tmp/eub-pkg/install.sh          # install or upgrade; enables autostart and starts the service
+sh /tmp/eub-pkg/uninstall.sh        # uninstall; add --purge to also delete the config
+```
 
-本程序不依赖 libusb，直接使用内核的 usbdevfs。
+Router requirements:
 
-## 配置
+- A USB port with the USB drivers loaded (OpenWrt ships `kmod-usb-core` by default).
+- For automatic discovery on computers and phones, `avahi-daemon` (either `avahi-dbus-daemon` or `avahi-nodbus-daemon`).
+
+The bridge does not use libusb; it talks to the kernel's usbdevfs directly.
+
+## Configuration
 
 ```sh
 uci show escl-usb-bridge
-uci set escl-usb-bridge.main.port='8090'; uci commit escl-usb-bridge   # 改完会自动重载
+uci set escl-usb-bridge.main.port='8090'; uci commit escl-usb-bridge   # reloads automatically
 /etc/init.d/escl-usb-bridge restart
 ```
 
-| 选项 | 默认值 | 说明 |
+| Option | Default | Description |
 |---|---|---|
-| `enabled` | `1` | 设为 0 时不启动，并撤销 mDNS 发布 |
-| `interface` | `lan` | 只监听这个接口的 IPv4 地址；接口地址变化时自动重载 |
+| `enabled` | `1` | Set to 0 to not start, and withdraw the mDNS announcement |
+| `interface` | `lan` | Listen only on this interface's IPv4 address; reloads automatically when the address changes |
 | `port` | `8090` | |
-| `name` | `HP M427fdw Scanner (USB)` | 电脑上看到的扫描仪名字，不能包含 `& < >` |
-| `model` | `HP LaserJet MFP M427fdw` | 写进 mDNS 的 TXT 记录 |
-| `uuid` | 空 | 可选，填打印机 `ScannerCapabilities` 里的 `<scan:UUID>`，写进 mDNS TXT 记录 |
-| `usb_id` | `03f0:5a2a` | 打印机的 vid:pid；留空则使用第一个带 IPP-over-USB 接口的设备 |
-| `debug` | `0` | 设为 1 时把每个状态查询也记进日志 |
+| `name` | `HP M427fdw Scanner (USB)` | Scanner name shown on computers; must not contain `& < >` |
+| `model` | `HP LaserJet MFP M427fdw` | Written into the mDNS TXT record |
+| `uuid` | empty | Optional: the printer's `<scan:UUID>` from `ScannerCapabilities`, written into the mDNS TXT record |
+| `usb_id` | `03f0:5a2a` | The printer's vid:pid; empty = first device with an IPP-over-USB interface |
+| `debug` | `0` | Set to 1 to also log every status query |
 
-换成其他型号的打印机时，改 `usb_id`、`name` 和 `model` 即可。
+For a different printer model, change `usb_id`, `name` and `model`.
 
-## 日志与排错
+## Logs and troubleshooting
 
 ```sh
-logread -e escl-usb-bridge          # 每个请求一行：来源 IP、方法、路径、状态码、字节数、耗时、使用的接口
+logread -e escl-usb-bridge          # one line per request: client IP, method, path, status, bytes, time, interface used
 /etc/init.d/escl-usb-bridge status
-curl http://<路由器IP>:8090/eSCL/ScannerStatus
+curl http://<router-ip>:8090/eSCL/ScannerStatus
 ```
 
-- **返回 `503 printer not connected`：** 打印机没开机、USB 没插好，或者正在重新枚举，稍等几秒会自动恢复。
-- **网页提示"扫描仪正忙"：** 打印机正在执行别的客户端的扫描任务，这是打印机本身的排队行为。
-- **日志里偶尔出现 `discarded N stale bytes`：** 上一次交换异常中断，本服务清理了管道里残留的数据，属于正常的自我恢复。
-- **日志里出现 `client went away during ...`：** 客户端在传输途中断开了。如果总是在差不多的大小上断开，检查客户端一侧是否有大小限制，比如代理、安全软件或浏览器插件。
+- **`503 printer not connected`:** the printer is off, the USB cable is loose, or the printer is re-enumerating. Wait a few seconds; it recovers by itself.
+- **The page says the scanner is busy:** the printer is running another client's scan job. That is the printer's own queueing.
+- **`discarded N stale bytes` now and then:** an earlier exchange broke off, and the bridge cleared the leftover data from the channel. This is normal self-recovery.
+- **`client went away during ...`:** the client disconnected mid-transfer. If it always happens at about the same size, look for a size limit on the client side, such as a proxy, security software or a browser extension.
 
-## 测试
+## Tests
 
-需要 [uv](https://docs.astral.sh/uv/) 和本机安装的 Microsoft Edge。在仓库根目录执行：
+You need [uv](https://docs.astral.sh/uv/) and Microsoft Edge installed locally. From the repository root:
 
 ```sh
 uv sync
-uv run escl-usb-bridge/test/web_page_test.py              # 离线：模拟 eSCL 服务 + Playwright 驱动 Edge
-uv run escl-usb-bridge/test/check_pdf_xref.py escl-usb-bridge/test/out/*.pdf   # 严格检查生成的 PDF 的 xref 偏移
-uv run escl-usb-bridge/test/real_scan_test.py --base http://<路由器IP>:8090/   # 真机：要先在打印机上放好纸
+uv run escl-usb-bridge/test/web_page_test.py              # offline: mock eSCL server + Playwright driving Edge
+uv run escl-usb-bridge/test/check_pdf_xref.py escl-usb-bridge/test/out/*.pdf   # strict xref offset check of the generated PDFs
+uv run escl-usb-bridge/test/real_scan_test.py --base http://<router-ip>:8090/  # real hardware: put paper on the printer first
 ```
 
-`web_page_test.py` 用合成的 A4 测试页（彩色 300 dpi、灰度 200 dpi）跑 13 个场景，全部通过：
+`web_page_test.py` runs 13 scenarios with synthetic A4 test pages (color at 300 dpi, grayscale at 200 dpi). All pass:
 
-- 多页 PDF
-- 灰度扫描以 410 结束
-- JPEG 模式
-- 传输中途断开
-- 在打印机面板上取消
-- 进纸器卡纸
-- 打印机记录的页数比收到的多
-- 用户取消
-- 玻璃板单页
-- 卡纸后继续扫描
-- 删除单页
-- 全部合成一个 PDF
-- 继续扫描时 JPEG 编号连续
+- Multi-page PDF
+- Grayscale scan ending with 410
+- JPEG mode
+- Connection cut mid-transfer
+- Canceled on the printer's panel
+- Feeder jam
+- The printer counted more pages than were received
+- Canceled by the user
+- Single flatbed page
+- Continue scanning after a jam
+- Delete a page
+- Merge everything into one PDF
+- Continuous JPEG numbering when continuing
 
-### 真机测试记录（HP LaserJet MFP M427fdw + ImmortalWrt 24.10.3，aarch64）
+### Hardware test results (HP LaserJet MFP M427fdw + ImmortalWrt 24.10.3, aarch64)
 
-| 项目 | 结果 |
+| Test | Result |
 |---|---|
-| 进纸器双面，200 dpi 灰度 JPEG | 2 页，6 秒，结束后马上回到 Idle |
-| 进纸器双面，300 dpi 彩色 JPEG | 2 页，10 秒，三通道彩色 |
-| 玻璃板，300 dpi 彩色 JPEG | 红色印章颜色还原正常 |
-| 玻璃板，200 dpi 彩色 PDF（经本服务端到端） | 1 页 PDF 1.4，11 秒 |
-| 客户端限速接收、2 秒后断开 | USB 一侧 0.3 秒就传完，扫描仪马上回到 Idle |
-| 40 个顺序请求 + 16 个并发请求 | 全部 200 |
-| `kill -9` 进程 | procd 在 5 秒内自动拉起 |
-| mDNS 自动发现 | 局域网能看到 `_uscan._tcp`，TXT 记录正确 |
-| 打印（p910nd，9100 端口） | 全程不受影响 |
-| 打印机 USB 反复重新枚举（2.5 天 37 次） | 服务不用重启，之后的请求照常 |
+| Feeder double-sided, 200 dpi grayscale JPEG | 2 pages, 6 s, back to Idle right after |
+| Feeder double-sided, 300 dpi color JPEG | 2 pages, 10 s, three-channel color |
+| Flatbed, 300 dpi color JPEG | Red stamp colors reproduced correctly |
+| Flatbed, 200 dpi color PDF (end to end through the bridge) | 1-page PDF 1.4, 11 s |
+| Client reading slowly, then disconnecting after 2 s | USB side finished in 0.3 s, scanner back to Idle right away |
+| 40 sequential + 16 concurrent requests | All 200 |
+| `kill -9` the process | procd restarted it within 5 s |
+| mDNS discovery | `_uscan._tcp` visible on the LAN, TXT record correct |
+| Printing (p910nd, port 9100) | Not affected at any point |
+| Printer re-enumerating USB repeatedly (37 times in 2.5 days) | No restart needed, later requests worked normally |
 
-开发中发现的两个坑，代码里已经处理：
+Two pitfalls found during development, both handled in the code:
 
-1. 打印机在两段数据之间会连续返回大量零长度包（ZLP）。它们只表示"暂时没有数据"，不表示"响应结束"。所以超时只按收到真实数据的时间计算。
-2. 程序通过 usbdevfs 认领接口后，sysfs 里这个接口的驱动会显示为 `usbfs`。`usbfs` 不算内核驱动，不能因此跳过这个接口。
+1. Between two chunks of data the printer sends long runs of zero-length packets (ZLPs). They mean "no data right now", not "end of response". So timeouts count only from the last real data received.
+2. Once the bridge claims an interface through usbdevfs, sysfs shows that interface's driver as `usbfs`. `usbfs` is not a kernel driver, so the interface must not be skipped because of it.
 
-## 尚未验证
+## Not yet verified
 
-- 和网口上的 HP Smart 同时使用：一边在扫时，另一边应该收到"忙"，扫完马上恢复。
-- Windows 能否通过"添加扫描仪"自动发现并直接使用；macOS 的"图像捕捉"是否可用。
-- 路由器整机重启后能否自动恢复。启动脚本按 procd 规范编写，但还没实际重启验证过。
-- 其他型号的 HP 打印机。欢迎提 issue 反馈。可以先用 `tools/usbhttp-probe` 确认打印机的 USB 接口上有没有 eSCL。
+- Using it at the same time as HP Smart on the printer's network port: while one side is scanning, the other should get "busy" and recover right after.
+- Whether Windows can discover and use it through "Add a scanner", and whether macOS Image Capture works.
+- Recovery after a full router reboot. The init script follows procd conventions, but a real reboot hasn't been tested.
+- Other HP printer models. Please open an issue with your results. You can check first with `tools/usbhttp-probe` whether your printer offers eSCL over USB.
