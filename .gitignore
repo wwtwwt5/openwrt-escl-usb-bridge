@@ -1,0 +1,22 @@
+# build output
+/escl-usb-bridge/build/
+/desktop-client/target/
+/tools/usbhttp-probe
+
+# test output (generated PDFs, screenshots, real scans)
+/escl-usb-bridge/test/out/
+
+# HP driver files: proprietary, download them yourself (see windows-printer/README.md)
+/windows-printer/driver/
+*.exe
+
+# anything printed or scanned while testing
+*.pdf
+*.jpg
+*.prn
+*.bin
+
+# Python / tooling
+/.venv/
+__pycache__/
+.claude/

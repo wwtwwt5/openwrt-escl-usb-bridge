@@ -1,0 +1,13 @@
+[project]
+name = "openwrt-escl-usb-bridge"
+version = "1.0.0"
+description = "Test tooling for escl-usb-bridge (web page tests, PDF checks, mDNS browse)"
+requires-python = ">=3.11"
+dependencies = []
+
+[dependency-groups]
+dev = [
+    "pillow>=13.0.0",
+    "playwright>=1.65.3",
+    "pypdf>=7.2.0",
+]

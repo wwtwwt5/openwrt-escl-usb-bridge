@@ -1,0 +1,60 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<title>A4 打印测试页</title>
+<style>
+  @page { size: A4; margin: 0; }
+  html, body { margin: 0; padding: 0; }
+  body { width: 210mm; height: 297mm; position: relative; overflow: hidden; font-family: "Microsoft YaHei", "PingFang SC", sans-serif; color: #000; }
+  .t { position: absolute; background: #000; }
+  .lab { position: absolute; font: 600 7pt/1 Arial, sans-serif; }
+  .edge-name { position: absolute; font: 600 9pt/1 "Microsoft YaHei", sans-serif; }
+  .frame { position: absolute; border: 0.2mm solid #000; }
+  .box { position: absolute; left: 55mm; top: 120mm; width: 100mm; height: 100mm; border: 0.3mm solid #000; box-sizing: border-box; }
+  .box div { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; text-align: center; font-size: 11pt; line-height: 1.6; }
+  table { position: absolute; left: 10mm; top: 60mm; width: 190mm; border-collapse: collapse; table-layout: fixed; font-size: 9pt; }
+  td { border: 0.3mm solid #000; height: 9mm; text-align: center; padding: 0; }
+  .title { position: absolute; left: 0; right: 0; top: 28mm; text-align: center; font-size: 16pt; font-weight: 700; }
+  .note { position: absolute; left: 25mm; right: 25mm; top: 230mm; font-size: 10pt; line-height: 1.7; }
+</style>
+</head>
+<body>
+<div class="title">A4 打印测试页（210 × 297 mm）</div>
+<table>
+  <tr><td>1</td><td>2</td><td>3</td><td>4</td><td>5</td><td>6</td><td>7</td><td>8</td><td>9</td><td>10</td></tr>
+  <tr><td>10–29</td><td>29–48</td><td>48–67</td><td>67–86</td><td>86–105</td><td>105–124</td><td>124–143</td><td>143–162</td><td>162–181</td><td>181–200</td></tr>
+</table>
+<div class="frame" style="left:10mm; top:10mm; width:190mm; height:277mm; box-sizing:border-box;"></div>
+<div class="box"><div>这个方框应该正好是<br>100 mm × 100 mm<br>（用尺子量一下）</div></div>
+<div class="note">
+  表格从左 10 mm 到右 10 mm，第二行是每列离左边纸边的距离（mm）。外框离四边各 10 mm。<br>
+  四条边中间的刻度从纸边往里每 1 mm 一格，数字是离纸边的毫米数。<br>
+  请记下：① 四边各自能看到的最小数字；② 方框量出来是多少 mm；③ 表格和外框是否完整。
+</div>
+<script>
+  // rulers at the middle of each edge: a tick every mm from the paper edge, labels in mm
+  const add = (cls, css, text) => { const e = document.createElement('div'); e.className = cls; Object.assign(e.style, css); if (text) e.textContent = text; document.body.append(e); };
+  const LABELS = [2, 4, 6, 8, 10, 12, 15, 20];
+  for (let mm = 0; mm <= 20; mm++) {
+    const alt = LABELS.indexOf(mm) % 2 === 1;                 // stagger neighbouring labels
+    const len = mm % 5 === 0 ? 6 : 3.5;                       // tick length (mm)
+    add('t', { left: mm + 'mm', top: (148.5 - len / 2) + 'mm', width: '0.15mm', height: len + 'mm' });                    // left edge
+    add('t', { right: mm + 'mm', top: (148.5 - len / 2) + 'mm', width: '0.15mm', height: len + 'mm' });                   // right edge
+    add('t', { top: mm + 'mm', left: (105 - len / 2) + 'mm', height: '0.15mm', width: len + 'mm' });                      // top edge
+    add('t', { bottom: mm + 'mm', left: (105 - len / 2) + 'mm', height: '0.15mm', width: len + 'mm' });                   // bottom edge
+    if (LABELS.includes(mm)) {
+      const row = alt ? '155.5mm' : '152mm', col = alt ? '114mm' : '109mm';
+      add('lab', { left: (mm - 0.7) + 'mm', top: row }, mm);
+      add('lab', { right: (mm - 0.7) + 'mm', top: row }, mm);
+      add('lab', { top: (mm - 1.2) + 'mm', left: col }, mm);
+      add('lab', { bottom: (mm - 1.2) + 'mm', left: col }, mm);
+    }
+  }
+  add('edge-name', { left: '3mm', top: '140mm' }, '左边');
+  add('edge-name', { right: '3mm', top: '140mm' }, '右边');
+  add('edge-name', { left: '118mm', top: '3mm' }, '上边');
+  add('edge-name', { left: '118mm', bottom: '3mm' }, '下边');
+</script>
+</body>
+</html>

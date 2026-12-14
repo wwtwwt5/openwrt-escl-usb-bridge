@@ -1,0 +1,238 @@
+[
+  {
+    "path": "buiodmx64.dll",
+    "sha256": "1e5852a5783d52f36335aae2decbe169fc1a842e4a14fa70c216b98303399e68"
+  },
+  {
+    "path": "buiodmx86.dll",
+    "sha256": "d26f5b0de5eb61c38aa3c4ae8a3ca0b9b2e288e30444efe38e0200340c796d96"
+  },
+  {
+    "path": "hpb6sy6488_x64buio.dll",
+    "sha256": "1411f84ebb36ac89be8fcb3acdc9542f4dd9b8e1565169f76d0d59737e7cad42"
+  },
+  {
+    "path": "hpb6sy6488_x64buiodm.dll",
+    "sha256": "e69921ec6855dbf288884051652b3e5added05a34f00a05730d27e890a8594e2"
+  },
+  {
+    "path": "hpb6sy6488_x64datamap.xml",
+    "sha256": "72473eaa01cb53f0b5a6e9a157cd25e1f196bc78779233468029074ca07ff0a2"
+  },
+  {
+    "path": "hpb6sy6488_x64dlg.dll",
+    "sha256": "e50e49f5e77b563a181f994c812d3b9581e10895c6f215125037253b1d7d254e"
+  },
+  {
+    "path": "hpb6sy6488_x64enus.dll",
+    "sha256": "669caf5a30563194170128e6e2a8f01bd2981ed78979c6e77ff97e40d9e3ed67"
+  },
+  {
+    "path": "hpb6sy6488_x64ewdm.xml",
+    "sha256": "e24908d515d028e13b3d256f01959de315a733720dd227c24bbacaf78a5d3b8d"
+  },
+  {
+    "path": "hpb6sy6488_x64gui.dll",
+    "sha256": "c649b87aa9b8b5035cd8d473e6e8a35ca5b9f1c511acd8d298eceae74906f6ec"
+  },
+  {
+    "path": "hpb6sy6488_x64help.cab",
+    "sha256": "ff6839e6f1038ba3b3d9dc6c4db859d34c1db2f2ac7e32adf27cdfccdc76a8f3"
+  },
+  {
+    "path": "hpb6sy6488_x64hybrasto.dll",
+    "sha256": "2707c51c45de6c6171fa62811a440751c482525d16c96e37f83d3e31907c3716"
+  },
+  {
+    "path": "hpb6sy6488_x64xps.dll",
+    "sha256": "110e182110b303f6f4222337c3d7b7fb7f6690a5bbee0a281790416626d5d8df"
+  },
+  {
+    "path": "hpb6sy6488_x86buio.dll",
+    "sha256": "bdbd46e3b6189217b73a8222ede21072423794451fd5e6f8f49b0de7cbd869c7"
+  },
+  {
+    "path": "hpb6sy6488_x86buiodm.dll",
+    "sha256": "057d06559adab7a2f45d0a592e6b4c8684354bfff65cbdc77b228be4a3b7bd93"
+  },
+  {
+    "path": "hpb6sy6488_x86datamap.xml",
+    "sha256": "72473eaa01cb53f0b5a6e9a157cd25e1f196bc78779233468029074ca07ff0a2"
+  },
+  {
+    "path": "hpb6sy6488_x86dlg.dll",
+    "sha256": "953a39d9b5a2a8a92c15e27fb237233a6e85074222f8f7b51ceae1bc6ea02a14"
+  },
+  {
+    "path": "hpb6sy6488_x86enus.dll",
+    "sha256": "bd5ead22875dba89dbd88cd3486176d59f7f0886a139130a9389c5c23f99496a"
+  },
+  {
+    "path": "hpb6sy6488_x86ewdm.xml",
+    "sha256": "e24908d515d028e13b3d256f01959de315a733720dd227c24bbacaf78a5d3b8d"
+  },
+  {
+    "path": "hpb6sy6488_x86gui.dll",
+    "sha256": "099b20355c5f507825ad5b2036743c911e7b05069a46a0800731fe219ff2a70b"
+  },
+  {
+    "path": "hpb6sy6488_x86help.cab",
+    "sha256": "ff6839e6f1038ba3b3d9dc6c4db859d34c1db2f2ac7e32adf27cdfccdc76a8f3"
+  },
+  {
+    "path": "hpb6sy6488_x86hybrasto.dll",
+    "sha256": "34c42cd086777b3dd2ea235d4c2c44a7f494bac9f6d908f1144f17a96e234a10"
+  },
+  {
+    "path": "hpb6sy6488_x86xps.dll",
+    "sha256": "1b8741cb4361f39c0f7ff5afe0322a77a8e66aaba0472da8a12072051b24f5da"
+  },
+  {
+    "path": "hpbcoinsx64.dll",
+    "sha256": "6127b6539da1c92af7dd6ef47b716ada94cd060413ac62a8b8b1f9d6f8736d56"
+  },
+  {
+    "path": "hpbcoinsx86.dll",
+    "sha256": "217ef474f1fc7714aaf1d3cc4b6c514d543dd0ab190ad2b8cd20856d3563e279"
+  },
+  {
+    "path": "hpbscancoins32.dll",
+    "sha256": "9246ad4783344e9e716985f985f10a965e2350f40ab0f95f9c81f564cbf1a7cf"
+  },
+  {
+    "path": "hpbscancoins64.dll",
+    "sha256": "067b58b7caf15750311e12d65c60fbdeec46e8594dbdc2c69027c1c840fab6bc"
+  },
+  {
+    "path": "hpbuio160f.cat",
+    "sha256": "fa35ac31e998f362c61959d486f8e23384b47803d2dd57a5cef6d18984535b93"
+  },
+  {
+    "path": "hpbuio160f.inf",
+    "sha256": "49262d6686150b8ec2fb736582549fba17ec125db669787a11d85b38668105e8"
+  },
+  {
+    "path": "hpbuio160l.cat",
+    "sha256": "a3270a515b825beeeb8ddfcae294c42bd14806283208eec3acb083e55d8aade6"
+  },
+  {
+    "path": "hpbuio160l.inf",
+    "sha256": "594f0968fdf381e54924c904d5b8ac03559b47461c8a03eab93c0d6c2ed76737"
+  },
+  {
+    "path": "hpbuiox64.dll",
+    "sha256": "0823825c895685977ed07daf4b3320a133d622af4c7c916f85bdad968d8b29a1"
+  },
+  {
+    "path": "hpbuiox86.dll",
+    "sha256": "942445381e758e21afa90a4bd4b9d179961e81600fe2c9b42fb4b50e2dc357dd"
+  },
+  {
+    "path": "hpma5a2ax64_PipelineConfig.xml",
+    "sha256": "f91d4647cc7615e0f35b8c1e2c9067a1e59bf106e656bdc2657512b6b5808925"
+  },
+  {
+    "path": "hpma5a2ax86_PipelineConfig.xml",
+    "sha256": "629deac9f4833b1ae3ae09a6d4204800af11655fbbb899ef2356bfbfc9f8dc4b"
+  },
+  {
+    "path": "hpma5a2a_x64.cat",
+    "sha256": "c825fa35035e4069f56af9fcd35f4997aacf3c2c81fdffdac336cd0dea4fa5a0"
+  },
+  {
+    "path": "hpma5a2a_x64.inf",
+    "sha256": "5838316da2ee494780a6f0e35d4a27b5250ae68018163aaeb137114b94d0f21b"
+  },
+  {
+    "path": "hpma5a2a_x64.ini",
+    "sha256": "aed32f0aa22dbb623deb81b1c393d159906200c1ed479c105a92aa2edc0f7281"
+  },
+  {
+    "path": "hpma5a2a_x64Cfg.xml",
+    "sha256": "a9ac41d64bde7012265bdc29389291b059904150d1638e0d57455c5b5c2fe1a4"
+  },
+  {
+    "path": "hpma5a2a_x86.cat",
+    "sha256": "9c0b2965fec63088c7d8ebf58eb3c06f4650d3672c1551e39ff94ff7c9118ae2"
+  },
+  {
+    "path": "hpma5a2a_x86.inf",
+    "sha256": "4d67ae0221b13b5f91ef33d81a1805150dcc74f24c3d66d4b775305390777bb5"
+  },
+  {
+    "path": "hpma5a2a_x86.ini",
+    "sha256": "aed32f0aa22dbb623deb81b1c393d159906200c1ed479c105a92aa2edc0f7281"
+  },
+  {
+    "path": "hpma5a2a_x86Cfg.xml",
+    "sha256": "bfe6903e65ed5395aaa279bc2e1eea82463c064332d71d0f9c3fe24c802fc353"
+  },
+  {
+    "path": "hppasc_lj426427f.cat",
+    "sha256": "a327bb2f3b5c568be692c8c9c4a56e8990795b83a742d16b8c962c0dd082f89b"
+  },
+  {
+    "path": "hppasc_lj426427f.inf",
+    "sha256": "b253dee182f415f8a66ee5f24f7979b7fcef74c62b7a55414e91bffce741baea"
+  },
+  {
+    "path": "hppscancoins32.dll",
+    "sha256": "33d77de853f6e20193fbed1f663c3c889154fef54dc1e2d3a03b0ab8796f2b07"
+  },
+  {
+    "path": "hppscancoins64.dll",
+    "sha256": "57c0882d59bb90e3f584ba03c7be3dc1b1b857d054df62031b07d12df207e565"
+  },
+  {
+    "path": "hpptsplj426427f.dll",
+    "sha256": "b4b8bdbcac602234908eaf31adf8303ceecd86c5f061d2c2d99da3777a2fb122"
+  },
+  {
+    "path": "hpptsplj426427f_x64.dll",
+    "sha256": "109dec8cf8c437c49a9feb4bbc42e090f28e56c90d842099237a224f1c085d85"
+  },
+  {
+    "path": "HPWia1_lj426427f.dll",
+    "sha256": "891f4b4f173849514e97996243ef81320941cd2b86d267bfbff27457b2dc642a"
+  },
+  {
+    "path": "HPWia2_lj426427f.dll",
+    "sha256": "0fa8a4da67c9b74005151d3cc4b90471baa6971179108fdd2589a2531d043786"
+  },
+  {
+    "path": "hpzjcd01scan.dll",
+    "sha256": "2c5682edd700532ae930fedc7b4296dde87bf8286b9ebd7585ddf06e0fbc13cb"
+  },
+  {
+    "path": "License.txt",
+    "sha256": "264be4477e3a7589ce4114dafa3aef8ee91c9cc862ac2aa397c70875136c778a"
+  },
+  {
+    "path": "mxdwdrv_x64.dll",
+    "sha256": "e1c1a8cdad3d0b1367120cdae73c72602da7b04bf318ebfb978195b8a081a832"
+  },
+  {
+    "path": "MXDWDRV_x86.DLL",
+    "sha256": "b6194b1c313627e53edea5c1382e5d2d4101f6c8313a55ae5b35e68ae4172f55"
+  },
+  {
+    "path": "x64/HPWia1_lj426427f.dll",
+    "sha256": "e914853405b767c8b6362583640a11d25ee33eab26b04be75d5c32a92772c17f"
+  },
+  {
+    "path": "x64/HPWia2_lj426427f.dll",
+    "sha256": "36b23402959c39698ff7535738562c2cf70f14d6c01ac293e48e7538a2735b56"
+  },
+  {
+    "path": "x64/hpzjcd01scan.dll",
+    "sha256": "597c2f1823045f903afc846e8aff2226e7b7ca0e0fa0ac0d7be8aae1b6253015"
+  },
+  {
+    "path": "XpsSvcs_x64.dll",
+    "sha256": "27d85954f7c43d1d62c3c7b366202c2ca0021eaf135e299463dc8845c90343d4"
+  },
+  {
+    "path": "XPSSVCS_x86.DLL",
+    "sha256": "0a5f559c716a2e60fd2089609387b3583c27a0a87693d501bd910a2f08e69e21"
+  }
+]

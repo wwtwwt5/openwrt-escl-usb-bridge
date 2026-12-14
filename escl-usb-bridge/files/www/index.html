@@ -1,0 +1,701 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>扫描 · HP M427fdw</title>
+<style>
+  :root { color-scheme: light dark; --accent: #2563eb; --muted: #6b7280; --line: #8884; --ok: #16a34a; --busy: #d97706; --err: #dc2626; }
+  * { box-sizing: border-box; }
+  body { margin: 0 auto; padding: 24px 16px 48px; max-width: 860px; font: 15px/1.6 system-ui, -apple-system, "Segoe UI", "PingFang SC", "Microsoft YaHei", sans-serif; }
+  h1 { font-size: 22px; margin: 0; }
+  .sub { color: var(--muted); margin: 2px 0 18px; font-size: 13px; }
+  .card { border: 1px solid var(--line); border-radius: 12px; padding: 16px 18px; margin-bottom: 16px; }
+  .card h2 { font-size: 15px; margin: 0 0 12px; }
+  .status { display: flex; flex-wrap: wrap; gap: 6px 24px; align-items: center; }
+  .dot { display: inline-block; width: 10px; height: 10px; border-radius: 50%; background: var(--muted); margin-right: 6px; }
+  .dot.ok { background: var(--ok); } .dot.busy { background: var(--busy); } .dot.err { background: var(--err); }
+  .grid { display: grid; grid-template-columns: 72px minmax(0, 260px); gap: 10px 12px; align-items: center; }
+  .grid label { color: var(--muted); }
+  select { font: inherit; padding: 5px 8px; border-radius: 8px; border: 1px solid var(--line); background: transparent; color: inherit; width: 100%; }
+  .actions { margin-top: 16px; display: flex; gap: 10px; flex-wrap: wrap; align-items: center; }
+  button { font: inherit; padding: 7px 18px; border-radius: 8px; border: 1px solid var(--line); background: transparent; color: inherit; cursor: pointer; }
+  button.primary { background: var(--accent); border-color: var(--accent); color: #fff; }
+  button:disabled { opacity: .5; cursor: default; }
+  #msg { margin-top: 12px; min-height: 1.6em; }
+  #msg.ok { color: var(--ok); } #msg.warn { color: var(--busy); } #msg.err { color: var(--err); }
+  #results { display: flex; flex-direction: column; gap: 20px; }
+  .batch + .batch { border-top: 1px solid var(--line); padding-top: 16px; }
+  .bhead { display: flex; flex-wrap: wrap; gap: 4px 14px; align-items: baseline; }
+  .btitle { font-weight: 600; }
+  .bstat { color: var(--muted); font-size: 13px; }
+  .blinks { display: flex; gap: 14px; }
+  .blinks a { font-weight: 600; }
+  .runs { color: var(--muted); font-size: 12.5px; margin: 2px 0 10px; }
+  .pages { display: grid; grid-template-columns: repeat(auto-fill, minmax(120px, 1fr)); gap: 10px; }
+  .item { position: relative; border: 1px solid var(--line); border-radius: 8px; padding: 6px; text-align: center; font-size: 13px; }
+  .item img, .item .lost { width: 100%; aspect-ratio: 210 / 297; object-fit: contain; background: #fff; border-radius: 4px; display: block; }
+  .item .lost { display: flex; align-items: center; justify-content: center; background: #8881; color: var(--err); padding: 8px; }
+  .item a.dl, .item .cap { display: block; margin-top: 4px; }
+  .item .cap.bad { color: var(--err); }
+  .item button.del { position: absolute; top: 9px; right: 9px; width: 24px; height: 24px; padding: 0; border: none; border-radius: 50%; background: #000a; color: #fff; font-size: 15px; line-height: 24px; }
+  .hint { color: var(--muted); font-size: 13px; }
+  .hint ul { margin: 0; padding-left: 20px; }
+  .hint li { margin: 3px 0; }
+</style>
+</head>
+<body>
+<h1>扫描</h1>
+<p class="sub" id="model">HP LaserJet MFP M427fdw · 通过路由器 USB 连接</p>
+
+<div class="card">
+  <div class="status">
+    <span><span class="dot" id="dot"></span><span id="state">正在读取扫描仪状态…</span></span>
+    <span class="hint" id="adf"></span>
+  </div>
+</div>
+
+<div class="card">
+  <h2>扫描设置</h2>
+  <div class="grid">
+    <label for="src">来源</label>
+    <select id="src">
+      <option value="platen">玻璃板</option>
+      <option value="adf">进纸器 · 单面</option>
+      <option value="adf-duplex">进纸器 · 双面</option>
+    </select>
+    <label for="color">颜色</label>
+    <select id="color">
+      <option value="RGB24">彩色</option>
+      <option value="Grayscale8">灰度</option>
+    </select>
+    <label for="res">分辨率</label>
+    <select id="res"></select>
+    <label for="size">纸张</label>
+    <select id="size">
+      <option value="A4">A4</option>
+      <option value="Letter">Letter</option>
+    </select>
+    <label for="fmt">格式</label>
+    <select id="fmt">
+      <option value="application/pdf">PDF（所有页合成一个文件）</option>
+      <option value="image/jpeg">JPEG 图片（每页一张）</option>
+    </select>
+  </div>
+  <div class="actions">
+    <button class="primary" id="go">开始扫描</button>
+    <button id="more" hidden disabled>继续扫描</button>
+    <button id="cancel" disabled>取消</button>
+  </div>
+  <div id="msg"></div>
+</div>
+
+<div class="card" id="resultsCard" hidden>
+  <h2>扫描结果</h2>
+  <div id="results"></div>
+  <div class="actions">
+    <button id="mergeall" hidden>全部合成一个 PDF</button>
+    <button id="dlall">全部下载</button>
+    <button id="clear">清空</button>
+  </div>
+</div>
+
+<div class="card hint">
+  <ul>
+    <li>玻璃板：文件正面朝下；进纸器：正面朝上、顶边先进。</li>
+    <li>每扫完一页就会显示在"扫描结果"里；选 PDF 时，全部扫完后自动合成一个 PDF 文件。</li>
+    <li>卡纸或中途停下时：处理好后把还没扫的纸放回进纸器（卡坏的页可以改用玻璃板），点"继续扫描"，新扫的页会接在上一份后面，合成同一个 PDF。扫重了的页点缩略图右上角的 × 删除。</li>
+    <li>"全部合成一个 PDF"会把这个页面上所有扫描结果按扫描顺序合成一个文件。</li>
+    <li>打印机同一时间只能执行一个扫描任务。有人正在用 HP Smart 或其他电脑扫描时，这里会显示"忙碌"，稍等片刻再试即可。</li>
+    <li>不扫描时本服务不占用扫描仪，不影响打印。</li>
+    <li>扫描结果只保存在你的浏览器里，关闭页面前请先下载。</li>
+    <li>电脑也可以直接添加这台扫描仪：macOS 在"系统设置 → 打印机与扫描仪"或"图像捕捉"里；Windows 可以在"设置 → 蓝牙和其他设备 → 打印机和扫描仪"里尝试添加。</li>
+  </ul>
+</div>
+
+<script>
+'use strict';
+const $ = (s) => document.querySelector(s);
+const SIZES = { A4: [2480, 3508], Letter: [2550, 3300] };          // 1/300 inch
+const FALLBACK_RES = { platen: [75, 200, 300, 600], adf: [75, 200, 300] };
+const STATE = {
+  Idle: ['空闲，可以扫描', 'ok'],
+  Processing: ['忙碌：正在扫描（可能有其他人在用）', 'busy'],
+  Testing: ['自检中', 'busy'],
+  Stopped: ['已停止', 'err'],
+  Down: ['不可用', 'err'],
+};
+const ADF = {
+  ScannerAdfLoaded: '进纸器：有纸',
+  ScannerAdfEmpty: '进纸器：无纸',
+  ScannerAdfProcessing: '进纸器：工作中',
+  ScannerAdfJam: '进纸器：卡纸',
+  ScannerAdfMispick: '进纸器：搓纸失败',
+  ScannerAdfHatchOpen: '进纸器：盖板打开',
+  ScannerAdfMultipickDetected: '进纸器：检测到多张同时进纸',
+  ScannerAdfInputTrayFailed: '进纸器：故障',
+  ScannerAdfInputTrayOverloaded: '进纸器：纸太多',
+  ScannerAdfDuplexPageTooShort: '双面：纸张太短',
+  ScannerAdfDuplexPageTooLong: '双面：纸张太长',
+};
+const ADF_OK = new Set(['ScannerAdfLoaded', 'ScannerAdfEmpty', 'ScannerAdfProcessing', '']);
+const SRC_LABEL = { platen: '玻璃板', adf: '进纸器单面', 'adf-duplex': '进纸器双面' };
+const COLOR_LABEL = { RGB24: '彩色', Grayscale8: '灰度' };
+const MAX_NET_ERRORS = 5;
+const CONTINUE_HINT = '处理好后把还没扫的纸放回去，点"继续扫描"会接着这份往后扫。';
+
+let resolutions = { ...FALLBACK_RES };
+let scanning = false, cancelled = false, jobPath = null, lastAdf = '', aborter = null;
+let objectUrls = [];
+let thumbQueue = Promise.resolve();
+let batches = [];                                                   // in scan order
+
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+const parseXml = (text) => new DOMParser().parseFromString(text, 'application/xml');
+const first = (node, tag) => { const e = node.getElementsByTagNameNS('*', tag)[0]; return e ? e.textContent.trim() : ''; };
+const pad = (n) => String(n).padStart(2, '0');
+const fmtSize = (n) => n >= 1048576 ? (n / 1048576).toFixed(1) + ' MB' : Math.max(1, Math.round(n / 1024)) + ' KB';
+const errText = (e) => (e && e.message) || String(e);
+function newUrl(blob) { const u = URL.createObjectURL(blob); objectUrls.push(u); return u; }
+
+function setMsg(text, cls = '') { const m = $('#msg'); m.textContent = text; m.className = cls; }
+function showState(text, cls, adf) { $('#state').textContent = text; $('#dot').className = 'dot ' + cls; $('#adf').textContent = adf; }
+
+async function loadCaps() {
+  try {
+    const r = await fetch('/eSCL/ScannerCapabilities', { cache: 'no-store' });
+    if (!r.ok) throw new Error('HTTP ' + r.status);
+    const doc = parseXml(await r.text());
+    const list = (section) => {
+      const s = doc.getElementsByTagNameNS('*', section)[0];
+      if (!s) return null;
+      const v = [...s.getElementsByTagNameNS('*', 'XResolution')].map((e) => +e.textContent).filter((n) => n > 0);
+      return v.length ? [...new Set(v)].sort((a, b) => a - b) : null;
+    };
+    resolutions = { platen: list('PlatenInputCaps') || FALLBACK_RES.platen, adf: list('AdfSimplexInputCaps') || FALLBACK_RES.adf };
+    const model = first(doc, 'MakeAndModel');
+    if (model) $('#model').textContent = model + ' · 通过路由器 USB 连接';
+    if (!doc.getElementsByTagNameNS('*', 'AdfDuplexInputCaps')[0]) $('#src option[value="adf-duplex"]').disabled = true;
+  } catch (e) { /* keep the fallback lists */ }
+  fillRes();
+}
+
+function fillRes() {
+  const key = $('#src').value === 'platen' ? 'platen' : 'adf';
+  const sel = $('#res'), prev = +sel.value || 300, list = resolutions[key];
+  sel.innerHTML = '';
+  for (const r of list) {
+    const o = document.createElement('option');
+    o.value = r;
+    o.textContent = r + ' dpi' + (r === 300 ? '（推荐）' : r >= 600 ? '（文件很大）' : '');
+    sel.append(o);
+  }
+  sel.value = list.includes(prev) ? prev : (list.filter((r) => r <= 300).pop() || list[0]);
+}
+
+async function readStatus() {
+  const r = await fetch('/eSCL/ScannerStatus', { cache: 'no-store' });
+  if (!r.ok) { const e = new Error('HTTP ' + r.status); e.status = r.status; throw e; }
+  return parseXml(await r.text());
+}
+
+async function pollStatus() {
+  try {
+    const doc = await readStatus();
+    const st = first(doc, 'State');
+    lastAdf = first(doc, 'AdfState');
+    const [label, cls] = STATE[st] || [st || '未知状态', ''];
+    showState(label, cls, lastAdf ? (ADF[lastAdf] || lastAdf) : '');
+  } catch (e) {
+    if (e.status) showState(e.status === 503 ? '打印机未连接，或暂时无法访问' : '读取状态失败（HTTP ' + e.status + '）', 'err', '');
+    else showState('无法连接扫描服务', 'err', '');
+  }
+}
+
+/* final state of one job as the printer reports it in ScannerStatus */
+async function jobInfo(job) {
+  try {
+    const doc = await readStatus();
+    lastAdf = first(doc, 'AdfState');
+    for (const j of doc.getElementsByTagNameNS('*', 'JobInfo')) {
+      const uri = first(j, 'JobUri');
+      if (!uri || new URL(uri, location.href).pathname !== job) continue;
+      return {
+        state: first(j, 'JobState'),
+        reasons: [...j.getElementsByTagNameNS('*', 'JobStateReason')].map((e) => e.textContent.trim()),
+        images: parseInt(first(j, 'ImagesCompleted'), 10) || 0,
+      };
+    }
+  } catch (e) { /* status not available */ }
+  return null;
+}
+
+function readForm() {
+  return { src: $('#src').value, color: $('#color').value, res: +$('#res').value, size: $('#size').value, fmt: $('#fmt').value };
+}
+
+/* Pages are always requested as JPEG: the printer then delivers one document per
+ * page, so no single transfer lasts for the whole batch. PDF is assembled here. */
+function settingsXml(o) {
+  const [w, h] = SIZES[o.size];
+  const feeder = o.src !== 'platen';
+  return '<?xml version="1.0" encoding="UTF-8"?>\n' +
+    '<scan:ScanSettings xmlns:scan="http://schemas.hp.com/imaging/escl/2011/05/03" xmlns:pwg="http://www.pwg.org/schemas/2010/12/sm">' +
+    '<pwg:Version>2.0</pwg:Version>' +
+    '<pwg:ScanRegions><pwg:ScanRegion>' +
+    `<pwg:Height>${h}</pwg:Height><pwg:ContentRegionUnits>escl:ThreeHundredthsOfInches</pwg:ContentRegionUnits>` +
+    `<pwg:Width>${w}</pwg:Width><pwg:XOffset>0</pwg:XOffset><pwg:YOffset>0</pwg:YOffset>` +
+    '</pwg:ScanRegion></pwg:ScanRegions>' +
+    '<pwg:DocumentFormat>image/jpeg</pwg:DocumentFormat>' +
+    `<pwg:InputSource>${feeder ? 'Feeder' : 'Platen'}</pwg:InputSource>` +
+    `<scan:ColorMode>${o.color}</scan:ColorMode>` +
+    `<scan:XResolution>${o.res}</scan:XResolution><scan:YResolution>${o.res}</scan:YResolution>` +
+    (feeder ? `<scan:Duplex>${o.src === 'adf-duplex'}</scan:Duplex>` : '') +
+    '</scan:ScanSettings>';
+}
+
+function stamp() {
+  const d = new Date();
+  const time = `${pad(d.getHours())}:${pad(d.getMinutes())}:${pad(d.getSeconds())}`;
+  return { tag: `${d.getFullYear()}${pad(d.getMonth() + 1)}${pad(d.getDate())}-${time.replace(/:/g, '')}`, time };
+}
+
+/* ------------------------------------------------------------ JPEG -> PDF */
+
+/* Size, components and density from the JPEG header; null if more bytes are needed. */
+function parseJpeg(b) {
+  if (b.length < 4 || b[0] !== 0xff || b[1] !== 0xd8) throw new Error('不是 JPEG 图像');
+  let i = 2, dpi = null;
+  while (i + 4 <= b.length) {
+    if (b[i] !== 0xff) throw new Error('JPEG 结构错误');
+    const m = b[i + 1];
+    if (m === 0xff) { i++; continue; }
+    if (m === 0x01 || (m >= 0xd0 && m <= 0xd8)) { i += 2; continue; }
+    const len = (b[i + 2] << 8) | b[i + 3];
+    if (i + 2 + len > b.length) return null;
+    if (m === 0xe0 && len >= 14 && b[i + 4] === 0x4a && b[i + 5] === 0x46 && b[i + 6] === 0x49 && b[i + 7] === 0x46 && b[i + 8] === 0) {
+      const units = b[i + 11], x = (b[i + 12] << 8) | b[i + 13], y = (b[i + 14] << 8) | b[i + 15];
+      if (x && y && (units === 1 || units === 2)) dpi = units === 1 ? { x, y } : { x: x * 2.54, y: y * 2.54 };
+    }
+    if (m >= 0xc0 && m <= 0xcf && m !== 0xc4 && m !== 0xc8 && m !== 0xcc) {
+      const height = (b[i + 5] << 8) | b[i + 6], width = (b[i + 7] << 8) | b[i + 8], comps = b[i + 9];
+      if (!width || !height) throw new Error('JPEG 缺少图像尺寸');
+      if (comps !== 1 && comps !== 3) throw new Error('不支持的 JPEG 颜色通道数：' + comps);
+      return { width, height, comps, dpi };
+    }
+    if (m === 0xda || m === 0xd9) throw new Error('JPEG 缺少图像尺寸');
+    i += 2 + len;
+  }
+  return null;
+}
+
+async function jpegInfo(blob) {
+  for (let n = Math.min(blob.size, 65536); ; n = Math.min(blob.size, n * 4)) {
+    const info = parseJpeg(new Uint8Array(await blob.slice(0, n).arrayBuffer()));
+    if (info) return info;
+    if (n >= blob.size) throw new Error('JPEG 不完整');
+  }
+}
+
+/* One page per JPEG, embedded unchanged (DCTDecode); page size from pixels and
+ * dpi (JFIF density, else the resolution the page was scanned with). */
+function buildPdf(pages) {
+  const enc = new TextEncoder();
+  const parts = [], offsets = [];
+  let pos = 0;
+  const put = (x) => {
+    if (typeof x === 'string') x = enc.encode(x);
+    parts.push(x);
+    pos += x instanceof Blob ? x.size : x.byteLength;
+  };
+  const obj = (num, body) => { offsets[num] = pos; put(`${num} 0 obj\n${body}\nendobj\n`); };
+  const num = (v) => String(Math.round(v * 100) / 100);
+  const count = 2 + 3 * pages.length;
+
+  put('%PDF-1.4\n%âãÏÓ\n');
+  obj(1, '<< /Type /Catalog /Pages 2 0 R >>');
+  obj(2, `<< /Type /Pages /Kids [${pages.map((p, k) => `${3 + 3 * k} 0 R`).join(' ')}] /Count ${pages.length} >>`);
+  pages.forEach((p, k) => {
+    const { width, height, comps, dpi } = p.info;
+    const pw = width * 72 / ((dpi && dpi.x) || p.res), ph = height * 72 / ((dpi && dpi.y) || p.res);
+    const page = 3 + 3 * k, img = page + 1, content = page + 2;
+    obj(page, `<< /Type /Page /Parent 2 0 R /MediaBox [0 0 ${num(pw)} ${num(ph)}] ` +
+      `/Resources << /XObject << /Im${k} ${img} 0 R >> /ProcSet [/PDF /ImageB /ImageC] >> /Contents ${content} 0 R >>`);
+    offsets[img] = pos;
+    put(`${img} 0 obj\n<< /Type /XObject /Subtype /Image /Width ${width} /Height ${height} ` +
+      `/ColorSpace /${comps === 1 ? 'DeviceGray' : 'DeviceRGB'} /BitsPerComponent 8 /Filter /DCTDecode /Length ${p.blob.size} >>\nstream\n`);
+    put(p.blob);
+    put('\nendstream\nendobj\n');
+    const ops = `q ${num(pw)} 0 0 ${num(ph)} 0 0 cm /Im${k} Do Q`;
+    obj(content, `<< /Length ${ops.length} >>\nstream\n${ops}\nendstream`);
+  });
+  const xref = pos;
+  let tail = `xref\n0 ${count + 1}\n0000000000 65535 f \n`;
+  for (let i = 1; i <= count; i++) tail += String(offsets[i]).padStart(10, '0') + ' 00000 n \n';
+  put(tail + `trailer\n<< /Size ${count + 1} /Root 1 0 R >>\nstartxref\n${xref}\n%%EOF\n`);
+  return new Blob(parts, { type: 'application/pdf' });
+}
+
+/* --------------------------------------------------------------- results */
+
+/* A batch is one document: the pages of a scan plus any "继续扫描" runs. */
+function newBatch(pdf, tag, time) {
+  const el = document.createElement('div');
+  el.className = 'batch';
+  el.innerHTML = '<div class="bhead"><span class="btitle"></span><span class="bstat"></span><span class="blinks"></span></div>' +
+    '<div class="runs"></div><div class="pages"></div>';
+  el.querySelector('.btitle').textContent = `${time} 的扫描 · ${pdf ? 'PDF' : 'JPEG'}`;
+  $('#results').prepend(el);
+  $('#resultsCard').hidden = false;
+  const b = {
+    pdf, tag, items: [], busy: false, pdfUrl: null,
+    stat: el.querySelector('.bstat'), links: el.querySelector('.blinks'), runs: el.querySelector('.runs'), pagesEl: el.querySelector('.pages'),
+  };
+  batches.push(b);
+  return b;
+}
+
+const pagesOf = (b) => b.items.filter((it) => it.kind === 'page');
+
+/* small preview so dozens of full-size pages are not kept decoded in memory */
+async function makeThumb(blob) {
+  if (!window.createImageBitmap) return null;
+  try {
+    const bmp = await createImageBitmap(blob, { resizeWidth: 240, resizeQuality: 'medium' });
+    const c = document.createElement('canvas');
+    c.width = 240;
+    c.height = Math.max(1, Math.round(bmp.height * 240 / bmp.width));
+    c.getContext('2d').drawImage(bmp, 0, 0, c.width, c.height);
+    if (bmp.close) bmp.close();
+    return await new Promise((r) => c.toBlob(r, 'image/jpeg', 0.85));
+  } catch (e) { return null; }
+}
+
+function itemShell(b, item) {
+  const el = document.createElement('div');
+  el.className = 'item';
+  const del = document.createElement('button');
+  del.className = 'del';
+  del.type = 'button';
+  del.textContent = '×';
+  del.title = '删除';
+  del.addEventListener('click', () => removeItem(b, item));
+  item.el = el;
+  item.delBtn = del;
+  return el;
+}
+
+function addPage(b, blob, info, res) {
+  const item = { kind: 'page', blob, info, res, url: newUrl(blob) };
+  const el = itemShell(b, item);
+  const view = document.createElement('a');
+  view.href = item.url;
+  view.target = '_blank';
+  item.img = new Image();
+  view.append(item.img);
+  thumbQueue = thumbQueue.then(() => makeThumb(blob)).then((t) => { item.img.src = t ? newUrl(t) : item.url; });
+  if (b.pdf) {
+    item.cap = document.createElement('span');
+    item.cap.className = 'cap' + (info ? '' : ' bad');
+  } else {
+    item.cap = document.createElement('a');
+    item.cap.className = 'dl';
+    item.cap.href = item.url;
+  }
+  el.append(view, item.cap, item.delBtn);
+  b.items.push(item);
+  b.pagesEl.append(el);
+  renumber(b);
+  return item;
+}
+
+function addLost(b) {
+  const item = { kind: 'lost' };
+  const el = itemShell(b, item);
+  const box = document.createElement('div');
+  box.className = 'lost';
+  box.textContent = '这一页传输中断，没有收到';
+  const cap = document.createElement('span');
+  cap.className = 'cap bad';
+  cap.textContent = '缺页';
+  el.append(box, cap, item.delBtn);
+  b.items.push(item);
+  b.pagesEl.append(el);
+}
+
+function renumber(b) {
+  let k = 0;
+  for (const it of b.items) {
+    if (it.kind !== 'page') continue;
+    k++;
+    it.img.alt = `第 ${k} 页`;
+    if (b.pdf) {
+      it.cap.textContent = it.info ? `第 ${k} 页` : `第 ${k} 页（无法识别，不放进 PDF）`;
+    } else {
+      it.cap.textContent = `下载第 ${k} 页（${fmtSize(it.blob.size)}）`;
+      it.cap.download = `scan_${b.tag}_p${k}.jpg`;
+    }
+  }
+}
+
+function removeItem(b, item) {
+  const i = b.items.indexOf(item);
+  if (i < 0) return;
+  if (item.kind === 'page') {
+    const k = pagesOf(b).indexOf(item) + 1;
+    if (!confirm(`删除第 ${k} 页？删除后无法恢复。`)) return;
+  }
+  b.items.splice(i, 1);
+  item.el.remove();
+  renumber(b);
+  if (!b.busy) refreshBatch(b);
+  updateButtons();
+}
+
+/* page count and PDF link of a batch; called whenever its pages change while idle */
+function refreshBatch(b) {
+  const pages = pagesOf(b);
+  b.stat.textContent = pages.length ? `共 ${pages.length} 页` : '没有页面';
+  b.links.textContent = '';
+  if (b.pdfUrl) { URL.revokeObjectURL(b.pdfUrl); b.pdfUrl = null; }
+  if (!b.pdf) return;
+  const usable = pages.filter((p) => p.info);
+  if (!usable.length) return;
+  const blob = buildPdf(usable);
+  b.pdfUrl = URL.createObjectURL(blob);
+  const open = document.createElement('a');
+  open.href = b.pdfUrl;
+  open.target = '_blank';
+  open.textContent = '打开 PDF';
+  const dl = document.createElement('a');
+  dl.className = 'dl';
+  dl.href = b.pdfUrl;
+  dl.download = `scan_${b.tag}.pdf`;
+  dl.textContent = `下载 PDF（${usable.length} 页，${fmtSize(blob.size)}）`;
+  b.links.append(open, dl);
+}
+
+function updateButtons() {
+  const last = batches[batches.length - 1];
+  const more = $('#more');
+  more.hidden = !last;
+  more.disabled = scanning || !last;
+  if (last) {
+    const n = pagesOf(last).length;
+    more.textContent = n ? `继续扫描（接在上一份第 ${n} 页后）` : '继续扫描（接到上一份）';
+  }
+  const total = batches.reduce((s, b) => s + pagesOf(b).filter((p) => p.info).length, 0);
+  const merge = $('#mergeall');
+  merge.hidden = !total;
+  merge.disabled = scanning;
+  merge.textContent = `全部合成一个 PDF（${total} 页）`;
+}
+
+function mergeAll() {
+  const pages = batches.flatMap((b) => pagesOf(b).filter((p) => p.info));
+  if (!pages.length) return;
+  const a = document.createElement('a');
+  a.href = newUrl(buildPdf(pages));
+  a.download = `scan_all_${stamp().tag}.pdf`;
+  document.body.append(a);
+  a.click();
+  a.remove();
+}
+
+/* Read a response body, reporting progress; rejects if the connection breaks. */
+async function readBody(resp, onProgress) {
+  const type = resp.headers.get('Content-Type') || 'image/jpeg';
+  if (!resp.body || !resp.body.getReader) return resp.blob();
+  const reader = resp.body.getReader(), chunks = [];
+  let got = 0;
+  for (;;) {
+    const { done, value } = await reader.read();
+    if (done) break;
+    chunks.push(value);
+    got += value.byteLength;
+    onProgress(got);
+  }
+  const len = parseInt(resp.headers.get('Content-Length'), 10);
+  if (len > 0 && got !== len) throw new Error('数据不完整');
+  return new Blob(chunks, { type });
+}
+
+function abortReason(info) {
+  const reasons = info ? info.reasons : [];
+  if (reasons.includes('JobCanceledAtDevice')) return ['任务在打印机面板上被取消了。', '面板上取消'];
+  if (!ADF_OK.has(lastAdf)) {
+    const what = ADF[lastAdf] || lastAdf;
+    return [`任务被打印机中止了（${what}）。`, what.replace(/^进纸器：/, '')];
+  }
+  if (reasons.includes('JobCanceledByUser')) return ['任务被取消了。', '已取消'];
+  return ['任务被打印机中止了' + (reasons.length ? `（${reasons.join(', ')}）。` : '（可能卡纸、搓纸失败，或在打印机面板上取消了）。'), '中止'];
+}
+
+/* {text, cls, short} describing how one run ended */
+function outcome(r) {
+  const n = r.pages.length;
+  const keep = n ? `本次收到的 ${n} 页已保留。` : '';
+  const lostText = r.lost.length ? `第 ${r.lost.join('、')} 页传输中断，没有收到。` : '';
+  if (r.cancelled) return { text: n ? `已取消，${keep}` : '已取消。', cls: 'warn', short: '已取消' };
+  if (r.failure) return { text: errText(r.failure) + lostText + keep, cls: 'err', short: '出错' };
+  const st = r.info ? r.info.state : '';
+  const aborted = st === 'Canceled' || st === 'Aborted' || (st !== 'Completed' && r.endStatus === 410);
+  if (aborted) {
+    const atDevice = r.info && r.info.reasons.includes('JobCanceledAtDevice');
+    if (r.lost.length && !atDevice) return { text: `第 ${r.lost.join('、')} 页传输中断，扫描任务随之停止。` + keep, cls: 'warn', short: '传输中断' };
+    const [why, short] = abortReason(r.info);
+    return { text: why + lostText + keep, cls: n ? 'warn' : 'err', short };
+  }
+  if (!n) return { text: lostText || '任务结束了，但没有得到图像。', cls: r.lost.length ? 'err' : 'warn', short: '没有页面' };
+  const done = r.append ? `续扫完成，本次 ${n} 页，这份共 ${r.total} 页。` : `完成，共 ${n} 页。`;
+  if (lostText) return { text: done + lostText, cls: 'warn', short: '有缺页' };
+  if (r.info && r.info.images > n) return { text: done + `打印机记录本次扫描了 ${r.info.images} 页，请核对页数。`, cls: 'warn', short: '页数不符' };
+  return { text: done, cls: 'ok', short: '完成' };
+}
+
+/* ------------------------------------------------------------------ scan */
+
+function setScanning(on) {
+  scanning = on;
+  $('#go').disabled = on;
+  $('#cancel').disabled = !on;
+  for (const id of ['#src', '#color', '#res', '#size', '#fmt', '#clear']) $(id).disabled = on;
+  updateButtons();
+}
+
+/* append: add the pages to the latest batch ("继续扫描") instead of starting a new one */
+async function scan(append) {
+  if (scanning || (append && !batches.length)) return;
+  const o = readForm();
+  if (o.src !== 'platen' && lastAdf === 'ScannerAdfEmpty' && !confirm('进纸器里好像没有纸，仍要开始扫描吗？')) return;
+  setScanning(true);
+  cancelled = false;
+  aborter = new AbortController();
+  const { tag, time } = stamp();
+  const b = append ? batches[batches.length - 1] : newBatch(o.fmt === 'application/pdf', tag, time);
+  const before = pagesOf(b).length;
+  const runLabel = `${time} ${append ? '续扫' : '扫描'} · ${SRC_LABEL[o.src]} · ${COLOR_LABEL[o.color] || o.color} ${o.res} dpi`;
+  const runLine = document.createElement('div');
+  runLine.textContent = runLabel + '：扫描中…';
+  b.runs.append(runLine);
+  b.busy = true;
+  b.stat.textContent = '扫描中…';
+  b.links.textContent = '';
+  const r = { pages: [], lost: [], failure: null, endStatus: 0, info: null, cancelled: false, append, total: 0 };
+  let job = null, seq = 0;
+  setMsg('正在创建扫描任务…');
+  try {
+    let resp;
+    try {
+      resp = await fetch('/eSCL/ScanJobs', { method: 'POST', headers: { 'Content-Type': 'text/xml' }, body: settingsXml(o), signal: aborter.signal });
+    } catch (e) {
+      if (cancelled) throw e;
+      throw new Error(`无法连接扫描服务（${errText(e)}）。`);
+    }
+    if (resp.status === 503) throw new Error('扫描仪正忙（可能有人正在用 HP Smart 或其他电脑扫描），请稍后再试。');
+    if (resp.status === 409) throw new Error('打印机拒绝了这个任务：请检查进纸器里是否有纸、盖板是否关好。');
+    if (resp.status !== 201) throw new Error('创建扫描任务失败（HTTP ' + resp.status + '）。');
+    const loc = resp.headers.get('Location');
+    if (!loc) throw new Error('打印机没有返回任务地址。');
+    job = jobPath = new URL(loc, location.href).pathname;
+    let waits = 0, netErrors = 0;
+    for (;;) {
+      const got = r.pages.length;
+      setMsg(got ? `${append ? '本次' : ''}已收到 ${got} 页，正在扫描下一页…` : '正在扫描…');
+      let d;
+      try {
+        d = await fetch(job + '/NextDocument', { cache: 'no-store', signal: aborter.signal });
+      } catch (e) {
+        if (cancelled) throw e;
+        if (++netErrors > MAX_NET_ERRORS) throw new Error(`与扫描服务的连接反复中断（${errText(e)}）。`);
+        await sleep(2000);
+        continue;
+      }
+      if (d.status === 200) {
+        const n = before + ++seq;
+        waits = 0;
+        let blob;
+        try {
+          blob = await readBody(d, (bytes) => setMsg(`正在接收第 ${n} 页（${fmtSize(bytes)}）…`));
+        } catch (e) {
+          if (cancelled) throw e;
+          r.lost.push(n);
+          addLost(b);
+          if (++netErrors > MAX_NET_ERRORS) throw new Error(`与扫描服务的连接反复中断（${errText(e)}）。`);
+          continue;
+        }
+        netErrors = 0;
+        const info = await jpegInfo(blob).catch(() => null);
+        r.pages.push(addPage(b, blob, info, o.res));
+        updateButtons();
+        continue;
+      }
+      if (d.status === 404 || d.status === 410) { r.endStatus = d.status; break; }  // no more pages
+      if (d.status === 503) {                                                       // page not ready yet
+        if (++waits > 180) throw new Error('等待扫描结果超时（3 分钟没有新的页面）。');
+        await sleep(1000);
+        continue;
+      }
+      throw new Error('获取扫描结果失败（HTTP ' + d.status + '）。');
+    }
+  } catch (e) {
+    r.failure = e;
+  }
+
+  try {
+    jobPath = null;
+    aborter = null;
+    r.cancelled = cancelled;
+    r.total = pagesOf(b).length;
+    if (job) r.info = await jobInfo(job);
+    const res = outcome(r);
+    let { text, cls } = res;
+    const bad = r.pages.filter((p) => !p.info).length;
+    if (b.pdf && bad) { text += ` 有 ${bad} 页图像无法识别，没有放进 PDF。`; cls = 'err'; }
+    if (cls !== 'ok' && !r.cancelled && pagesOf(b).length) text += ' ' + CONTINUE_HINT;
+    runLine.textContent = `${runLabel}：收到 ${r.pages.length} 页（${res.short}）`;
+    b.busy = false;
+    refreshBatch(b);
+    setMsg(text, cls);
+  } catch (e) {
+    b.busy = false;
+    setMsg('处理扫描结果时出错：' + errText(e), 'err');
+  } finally {
+    setScanning(false);
+    pollStatus();
+  }
+}
+
+async function cancelScan() {
+  cancelled = true;
+  const job = jobPath;
+  if (aborter) aborter.abort();
+  if (job) { try { await fetch(job, { method: 'DELETE' }); } catch (e) { /* ignore */ } }
+}
+
+$('#src').addEventListener('change', fillRes);
+$('#go').addEventListener('click', () => scan(false));
+$('#more').addEventListener('click', () => scan(true));
+$('#cancel').addEventListener('click', cancelScan);
+$('#mergeall').addEventListener('click', mergeAll);
+$('#dlall').addEventListener('click', () => {
+  document.querySelectorAll('#results a.dl').forEach((a, i) => setTimeout(() => a.click(), i * 400));
+});
+$('#clear').addEventListener('click', () => {
+  if (scanning) return;
+  for (const u of objectUrls) URL.revokeObjectURL(u);
+  for (const b of batches) if (b.pdfUrl) URL.revokeObjectURL(b.pdfUrl);
+  objectUrls = [];
+  batches = [];
+  $('#results').innerHTML = '';
+  $('#resultsCard').hidden = true;
+  updateButtons();
+});
+addEventListener('beforeunload', (e) => { if (scanning) { e.preventDefault(); e.returnValue = ''; } });
+
+loadCaps();
+pollStatus();
+setInterval(() => { if (!scanning && !document.hidden) pollStatus(); }, 4000);
+</script>
+</body>
+</html>
