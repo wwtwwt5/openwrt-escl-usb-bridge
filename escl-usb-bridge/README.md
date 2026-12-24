@@ -2,72 +2,77 @@
 
 English | [简体中文](README.zh-CN.md)
 
-Shares the scanner of an HP multifunction printer that is plugged into the USB port of an OpenWrt router. The printer firmware already contains an eSCL (AirScan) scan server; this program only forwards HTTP requests from the LAN to it over USB, unchanged.
+Shares both the **IPP 2.0 print service** and **eSCL (AirScan) scan service** of a USB-attached HP multifunction printer from an OpenWrt router to the LAN. The printer firmware already runs both services over its IPP-over-USB channels; this program streams safe LAN HTTP/IPP/eSCL requests to them over USB without CUPS, SANE, hpaio or HP's closed-source plugin.
 
-- Web scanning page: `http://<router-ip>:8090/`
-- Standard eSCL endpoint: `http://<router-ip>:8090/eSCL/`, discoverable via mDNS (`_uscan._tcp`)
+- Unified web Print & Scan page: `http://<router-ip>:8090/` (defaults to Print; `#scan` opens Scan directly)
+- Standard IPP / AirPrint / Mopria endpoint: `http://<router-ip>:631/ipp/print` (also served on `:8090/ipp/print`), advertised via Avahi (`_ipp._tcp` + `_universal._sub._ipp._tcp` + `_print._sub._ipp._tcp`) and a built-in unicast mDNS AirPrint responder
+- Standard eSCL scan endpoint: `http://<router-ip>:8090/eSCL/`, advertised via mDNS (`_uscan._tcp`)
 
 ## How it works
 
 ```
-LAN computer / phone ──HTTP──▶ escl-usb-bridge ──USB (IPP-over-USB interface)──▶ eSCL server in the printer firmware
-                              (router :8090)                                         ▲
-Other clients on the printer's network port (e.g. HP Smart) ─────────────────────────┘
+LAN PC / phone ──HTTP──▶ escl-usb-bridge ──USB if5/6 (IPP-over-USB)──▶ Built-in IPP 2.0 print & eSCL scan in firmware
+                         (:8090 / :631)                                         ▲
+PC RAW driver  ──9100──▶ p910nd ───────────USB if1 (usblp, untouched)──────────┤
+Network clients (e.g. HP Smart) ──────────────────── Printer Ethernet ─────────┘
 ```
 
-The tested HP LaserJet MFP M427fdw has 7 interfaces on its USB port:
+The tested HP LaserJet MFP M427fdw exposes 7 USB interfaces:
 
 | Interface | Purpose |
 |---|---|
 | 0 | HP SCAN (proprietary scan protocol, not used here) |
-| 1 | Printing (kernel usblp driver, used by p910nd) |
+| 1 | Printing (kernel `usblp` driver, used by `p910nd` on port 9100) |
 | 2 | Fax |
 | 3, 4 | LEDM (HP's device management interface) |
-| 5, 6 | IPP (HTTP-over-USB channel) |
+| 5, 6 | IPP (HTTP-over-USB channels) |
 
-Interfaces 5 and 6 carry HTTP over USB, and on them the printer firmware serves exactly the same eSCL scan service as on its network port. The bridge picks a channel by interface class rather than by a fixed interface number. It supports two kinds:
+Interfaces 5 and 6 carry HTTP over USB, where the printer firmware serves the exact same IPP 2.0 and eSCL services as on its network port. The bridge selects channels by interface class rather than hardcoded numbers:
 
-- HP's own IPP channel: class/subclass/protocol `ff/09/01`
+- HP vendor IPP channel: class/subclass/protocol `ff/09/01`
 - Standard IPP-USB: `07/01/04`
-
-No SANE, no hpaio, no HP closed-source plugin.
 
 **Design rules**
 
-- The device is opened and one interface claimed only for the duration of a single HTTP request, then released. While idle, the bridge holds nothing on USB.
-- The printer firmware queues scan jobs itself. The bridge and the clients on the printer's network port are equal clients sharing one job queue; `/eSCL/ScannerStatus` shows jobs from both sides.
-- When a job finishes, or a client goes away, the printer releases the scanner on its own. In testing it canceled an abandoned job after about 30 seconds. If a client disconnects mid-transfer, the bridge also `DELETE`s the job itself.
-- Interfaces bound to a kernel driver (usblp on the print interface) are never touched, so printing is not affected.
-- The device is looked up through sysfs for every request. The printer drops off USB and re-enumerates when it wakes from sleep, and its device number changes; no restart is needed.
-- Only `/eSCL/...` and the printer icon are forwarded. The printer's embedded admin web pages are not exposed.
+- **Per-request USB lease:** the device is opened and one IPP channel claimed only for a single HTTP request, then immediately released. Nothing is held while idle.
+- **Port 9100 (`p910nd`) isolation:** interfaces bound to a kernel driver (`usblp` on interface 1) are never touched, and device-level USB resets are never issued.
+- **Shared firmware queue:** print and scan jobs from this bridge, `p910nd` (port 9100) and the printer's own network port are arbitrated cleanly by the printer firmware as equal clients.
+- **Zero-disk streaming:** large IPP uploads stream through a fixed ~128 KB RAM pipeline using 16 KB 512-byte-aligned USB bulk writes and 64 KB HTTP chunk coalescing (supporting `Content-Length`, `Transfer-Encoding: chunked` and `Expect: 100-continue`, up to 512 MB for multi-page 600 dpi AirPrint URF jobs). Nothing is ever written to `/overlay` or `/tmp` (idle RSS < 0.2 MB).
+- **Concurrency protection:** a single upload mutex serializes large document transfers (`Print-Job` / `Send-Document` / `>64 KB`) so at least one USB IPP channel always remains free for status polling and eSCL scanning.
+- **Security allowlist:** `/ipp/print` only allows print, query and cancel operations (`Print-Job`, `Validate-Job`, `Create-Job`, `Send-Document`, `Cancel-Job`, `Get-Job-Attributes`, `Get-Jobs`, `Get-Printer-Attributes`). `Print-URI`, `Send-URI` and admin operations are rejected with `403`, non-`application/ipp` with `415`, and embedded printer admin pages are never exposed.
+- **Auto-recovery across USB re-enumeration:** the device is looked up in sysfs on every request, so sleep/wake USB re-enumeration requires no restart.
 
-## Web scanning page
+## Web print & scan page
 
-`files/www/index.html` is a pure front-end page with no external resources. Its interface is currently in Chinese.
+`files/www/index.html` is a single self-contained HTML file with zero external resources (interface currently in Chinese).
 
-- **Scan settings:** source (flatbed, feeder single-sided, feeder double-sided), color or grayscale, A4 or Letter. Resolutions are listed from the printer's reported capabilities.
-- **Page-by-page transfer:** whether you choose PDF or JPEG, the page asks the printer for one JPEG per page and shows each page as it arrives. In PDF mode the browser assembles the pages into a PDF.
-  - Why: in PDF mode the printer returns a whole stack of paper as one very large PDF. In testing, a client dropped the connection at about 10 MiB, the browser reported `fetch failed`, and every page scanned so far was lost.
-- **Continue scanning:** after a paper jam or a cancel, the pages already received are kept. "继续扫描" (continue scanning) appends the new pages to the previous document, and you still get one PDF at the end.
-- **Edit and merge:** delete any single page. "全部合成一个 PDF" (merge all into one PDF) combines every batch on the page into one file.
-- **Outcome:** explains how a job ended, for example canceled on the printer's panel, a feeder jam, or the printer counted more pages than were received.
-- **Guard:** closing the page while a scan is running asks for confirmation.
+- **Print (default tab):**
+  - Global drag-and-drop overlay and `Ctrl+V` screenshot paste from any tab.
+  - **Direct PDF printing:** sends native `application/pdf` over IPP (`Create-Job` + `Send-Document`, up to the printer's 75 MB PDF limit) with copies, automatic duplex (long-edge / short-edge), tray selection, scaling, orientation, page ranges, upload progress bar, job polling and cancel. Rejects encrypted PDFs and oversized files before upload.
+  - **Multi-image printing:** accepts `JPG` / `PNG` / `WebP` / `BMP` with thumbnail preview, 90° rotation, reorder and removal; corrects EXIF orientation, converts to grayscale and generates a multi-page A4 PDF in the browser (compatible with automatic duplex).
+  - Unified header status showing ready paper tray and toner percentage.
+- **Scan (`#scan` tab) & one-click copy:**
+  - Source (flatbed, feeder single-sided, feeder double-sided), color or grayscale, A4 or Letter, and resolutions from the printer's capabilities.
+  - **Page-by-page transfer:** fetches one JPEG per page and assembles PDFs locally in the browser, preventing mid-transfer failures on large stacks.
+  - **Continue scanning, edit, merge & copy:** keep pages after a jam or cancel, delete single pages, merge all batches into one PDF, or click **"打印这份"** to send a scanned batch straight to the Print tab.
+  - All in-browser preview/PDF `ObjectURL`s are revoked on clear or page close.
 
 ## Files
 
 | Path on the router | Source | Description |
 |---|---|---|
-| `/usr/sbin/escl-usb-bridge` | `src/escl-usb-bridge.c` | Main program, statically linked (musl), about 100 KB |
-| `/etc/init.d/escl-usb-bridge` | `files/escl-usb-bridge.init` | procd init script, START=96, restarted automatically if it crashes |
-| `/etc/config/escl-usb-bridge` | `files/escl-usb-bridge.config` | uci config; an existing config is kept on upgrade |
-| `/usr/share/escl-usb-bridge/index.html` | `files/www/index.html` | Web scanning page |
-| `/etc/avahi/services/escl-usb-scanner.service` | generated by the init script | mDNS announcement; removed when the service stops |
+| `/usr/sbin/escl-usb-bridge` | `src/escl-usb-bridge.c` | Main program v1.1.0, statically linked (musl), about 118 KB |
+| `/etc/init.d/escl-usb-bridge` | `files/escl-usb-bridge.init` | procd init script, START=96, auto-restarts on crash |
+| `/etc/config/escl-usb-bridge` | `files/escl-usb-bridge.config` | uci config; existing config is preserved on upgrade |
+| `/usr/share/escl-usb-bridge/index.html` | `files/www/index.html` | Unified web print & scan page |
+| `/etc/avahi/services/escl-usb-scanner.service` | generated by init script | mDNS scanner announcement (`_uscan._tcp`); removed on stop |
+| `/etc/avahi/services/escl-usb-printer.service` | generated by init script | mDNS printer announcement (`_ipp._tcp` + `_universal._sub._ipp._tcp` + `_print._sub._ipp._tcp`); removed on disable/stop |
 
-The install script adds the program, the init script and the web directory to `/etc/sysupgrade.conf` (`/etc/config` is always kept), so they survive a firmware upgrade that keeps settings. The mDNS file is regenerated at every start. If the service does not start after an upgrade, run `/etc/init.d/escl-usb-bridge enable` and `/etc/init.d/escl-usb-bridge start` once.
+The install script registers the binary, init script and web directory in `/etc/sysupgrade.conf` (`/etc/config` is preserved automatically). Avahi XML files are compared with `cmp -s` before writing to avoid unnecessary flash wear.
 
 ## Build, install, uninstall
 
-You need [zig](https://ziglang.org/download/) 0.14, which cross-compiles a static binary from Windows, Linux or macOS:
+Requires [zig](https://ziglang.org/download/) 0.14 on Windows, Linux or macOS:
 
 ```sh
 sh build.sh                                    # zig on PATH, builds for aarch64 by default
@@ -75,7 +80,7 @@ ZIG=/path/to/zig sh build.sh                   # explicit path to zig
 TARGET=mipsel-linux-musl sh build.sh           # other router CPUs: arm-linux-musleabihf, x86_64-linux-musl, ...
 ```
 
-The output goes to `build/pkg/`: program, init script, config and web page. Copy everything in that directory to the router (for example to `/tmp/eub-pkg/`) and run:
+Copy `build/pkg/` to the router (for example `/tmp/eub-pkg/`) and run:
 
 ```sh
 sh /tmp/eub-pkg/install.sh          # install or upgrade; enables autostart and starts the service
@@ -84,95 +89,87 @@ sh /tmp/eub-pkg/uninstall.sh        # uninstall; add --purge to also delete the 
 
 Router requirements:
 
-- A USB port with the USB drivers loaded (OpenWrt ships `kmod-usb-core` by default).
-- For automatic discovery on computers and phones, `avahi-daemon` (either `avahi-dbus-daemon` or `avahi-nodbus-daemon`).
+- USB host support (`kmod-usb-core`, present by default on OpenWrt).
+- `avahi-daemon` (`avahi-dbus-daemon` or `avahi-nodbus-daemon`) for standard multicast mDNS discovery.
 
-The bridge does not use libusb; it talks to the kernel's usbdevfs directly.
+The bridge does not use libusb; it talks directly to the kernel's `usbdevfs`.
 
 ## Configuration
 
 ```sh
 uci show escl-usb-bridge
-uci set escl-usb-bridge.main.port='8090'; uci commit escl-usb-bridge   # reloads automatically
+uci set escl-usb-bridge.main.ipp_mdns='0'; uci commit escl-usb-bridge   # web printing only, no mDNS printer broadcast
 /etc/init.d/escl-usb-bridge restart
 ```
 
 | Option | Default | Description |
 |---|---|---|
-| `enabled` | `1` | Set to 0 to not start, and withdraw the mDNS announcement |
-| `interface` | `lan` | Listen only on this interface's IPv4 address; reloads automatically when the address changes |
-| `port` | `8090` | |
-| `name` | `HP M427fdw Scanner (USB)` | Scanner name shown on computers; must not contain `& < >` |
-| `model` | `HP LaserJet MFP M427fdw` | Written into the mDNS TXT record |
-| `uuid` | empty | Optional: the printer's `<scan:UUID>` from `ScannerCapabilities`, written into the mDNS TXT record |
-| `usb_id` | `03f0:5a2a` | The printer's vid:pid; empty = first device with an IPP-over-USB interface |
-| `debug` | `0` | Set to 1 to also log every status query |
+| `enabled` | `1` | Set to `0` to disable the service and remove all mDNS announcements |
+| `interface` | `lan` | Listen on this interface's IPv4 address (and scoped IPv6); reloads on address change |
+| `port` | `8090` | Primary HTTP port for Web UI, eSCL and `/ipp/print` |
+| `ipp_enabled` | `1` | Set to `0` to disable `/ipp/print` forwarding (scanner-only mode) |
+| `ipp_port` | `631` | Dedicated standard IPP/AirPrint TCP port (`0` = reuse `port`) |
+| `ipp_mdns` | `1` | Set to `0` to disable `_ipp._tcp` Avahi & unicast AirPrint mDNS announcements |
+| `name` | `HP M427fdw Scanner (USB)` | Scanner name shown via mDNS; must not contain `& < >` |
+| `print_name` | `HP M427fdw Printer (AirPrint)` | Printer name shown in AirPrint / Mopria / mDNS; must not contain `& < >` |
+| `model` | `HP LaserJet MFP M427fdw` | Written into mDNS TXT records |
+| `uuid` | empty | Optional: printer's `<scan:UUID>` / IPP UUID, written into mDNS TXT records |
+| `usb_id` | `03f0:5a2a` | Printer `vid:pid`; empty = first USB device with an IPP-over-USB interface |
+| `debug` | `0` | Set to `1` to log routine status queries and unicast mDNS replies |
 
-For a different printer model, change `usb_id`, `name` and `model`.
+For a different printer model, update `usb_id`, `name`, `print_name` and `model`.
 
 ## Logs and troubleshooting
 
 ```sh
-logread -e escl-usb-bridge          # one line per request: client IP, method, path, status, bytes, time, interface used
+logread -e escl-usb-bridge          # one line per request: client IP, method/IPP op + doc format, status, bytes, ms, interface
 /etc/init.d/escl-usb-bridge status
 curl http://<router-ip>:8090/eSCL/ScannerStatus
 ```
 
-- **`503 printer not connected`:** the printer is off, the USB cable is loose, or the printer is re-enumerating. Wait a few seconds; it recovers by itself.
-- **The page says the scanner is busy:** the printer is running another client's scan job. That is the printer's own queueing.
-- **`discarded N stale bytes` now and then:** an earlier exchange broke off, and the bridge cleared the leftover data from the channel. This is normal self-recovery.
-- **`client went away during ...`:** the client disconnected mid-transfer. If it always happens at about the same size, look for a size limit on the client side, such as a proxy, security software or a browser extension.
+- **`503 printer not connected`:** the printer is off, unplugged or re-enumerating over USB. Wait a few seconds; it recovers automatically.
+- **Page reports scanner/printer busy:** another client (HP Smart, port 9100 or another browser) is currently using the printer.
+- **`discarded N stale bytes`:** a prior exchange ended abruptly and the bridge drained leftover data from the USB pipe before reusing it.
+- **iOS cannot find AirPrint printer:** verify `ipp_mdns='1'`, the phone is on the same LAN subnet with proxy/VPN disabled, and `logread -e escl-usb-bridge` shows `mdns unicast AirPrint responder active`.
 
 ## Tests
 
-You need [uv](https://docs.astral.sh/uv/) and Microsoft Edge installed locally. From the repository root:
+Requires [uv](https://docs.astral.sh/uv/) and Microsoft Edge locally. From the repository root:
 
 ```sh
 uv sync
-uv run escl-usb-bridge/test/web_page_test.py              # offline: mock eSCL server + Playwright driving Edge
-uv run escl-usb-bridge/test/check_pdf_xref.py escl-usb-bridge/test/out/*.pdf   # strict xref offset check of the generated PDFs
-uv run escl-usb-bridge/test/real_scan_test.py --base http://<router-ip>:8090/  # real hardware: put paper on the printer first
+uv run escl-usb-bridge/test/web_page_test.py                                  # offline: mock eSCL + IPP 2.0 + Playwright, 19 scenarios
+uv run escl-usb-bridge/test/check_pdf_xref.py escl-usb-bridge/test/out/*.pdf  # strict PDF xref offset check
+uv run escl-usb-bridge/test/mdns_browse.py                                    # browse _uscan._tcp, _ipp._tcp and _universal._sub._ipp._tcp
+uv run escl-usb-bridge/test/real_scan_test.py --base http://<router-ip>:8090/ # real hardware scan test
 ```
 
-`web_page_test.py` runs 13 scenarios with synthetic A4 test pages (color at 300 dpi, grayscale at 200 dpi). All pass:
-
-- Multi-page PDF
-- Grayscale scan ending with 410
-- JPEG mode
-- Connection cut mid-transfer
-- Canceled on the printer's panel
-- Feeder jam
-- The printer counted more pages than were received
-- Canceled by the user
-- Single flatbed page
-- Continue scanning after a jam
-- Delete a page
-- Merge everything into one PDF
-- Continuous JPEG numbering when continuing
+`web_page_test.py` runs 19 offline scenarios (6 print/copy tests + 13 scan regression tests), all passing with zero page errors.
 
 ### Hardware test results (HP LaserJet MFP M427fdw + ImmortalWrt 24.10.3, aarch64)
 
 | Test | Result |
 |---|---|
-| Feeder double-sided, 200 dpi grayscale JPEG | 2 pages, 6 s, back to Idle right after |
-| Feeder double-sided, 300 dpi color JPEG | 2 pages, 10 s, three-channel color |
-| Flatbed, 300 dpi color JPEG | Red stamp colors reproduced correctly |
-| Flatbed, 200 dpi color PDF (end to end through the bridge) | 1-page PDF 1.4, 11 s |
-| Client reading slowly, then disconnecting after 2 s | USB side finished in 0.3 s, scanner back to Idle right away |
-| 40 sequential + 16 concurrent requests | All 200 |
-| `kill -9` the process | procd restarted it within 5 s |
-| mDNS discovery | `_uscan._tcp` visible on the LAN, TXT record correct |
-| Printing (p910nd, port 9100) | Not affected at any point |
-| Printer re-enumerating USB repeatedly (37 times in 2.5 days) | No restart needed, later requests worked normally |
+| Live IPP 2.0 capability probe (`/ipp/print`) | Native `application/pdf` (75 MB), `image/urf` (`airprint-1.4`), `application/PCLm`, `image/jpeg`, automatic duplex, page ranges, toner level |
+| 2-page Chinese A4 PDF automatic duplex (`Create-Job` + `Send-Document`) | Transferred in 322 ms; crisp Chinese text, 1 physical sheet front + back |
+| IPP URI rewriting + chunked & `Expect: 100-continue` | `printer-uri-supported`, `printer-icons` and `job-uri` rewritten cleanly; split chunked requests coalesced and accepted (`0x0000`) |
+| IPP security allowlist | `Print-URI`, `Send-URI`, `Pause-Printer`, `Purge-Jobs` blocked with `403`; wrong Content-Type returns `415` |
+| `Create-Job` → `Cancel-Job` while holding TCP 9100 open | Both IPP and eSCL on if5/if6 return `200`; `p910nd` on `/dev/usb/lp0` unaffected |
+| iOS AirPrint end-to-end discovery & printing | Unicast mDNS responder immediately discovered by iPhone; `Validate-Job` → `Create-Job` → `Send-Document` printed cleanly |
+| Storage & memory footprint after 73 MB AirPrint job | Zero files written to `/overlay` or `/tmp`; process idle RSS = 184 KB |
+| Feeder duplex scan (200 dpi gray / 300 dpi color JPEG) & flatbed PDF | 2 pages in 6–10 s; 1-page PDF in 11 s; returns to Idle immediately |
+| 40 sequential + 16 concurrent scan requests & `kill -9` recovery | All `200`; procd restarts within 5 s |
+| 37 USB re-enumerations over 2.5 days | Recovered automatically with no restart |
 
-Two pitfalls found during development, both handled in the code:
+Four firmware/network quirks discovered during development, all handled in code:
 
-1. Between two chunks of data the printer sends long runs of zero-length packets (ZLPs). They mean "no data right now", not "end of response". So timeouts count only from the last real data received.
-2. Once the bridge claims an interface through usbdevfs, sysfs shows that interface's driver as `usbfs`. `usbfs` is not a kernel driver, so the interface must not be skipped because of it.
+1. **Zero-length USB IN packets (ZLPs):** the printer sends long runs of ZLPs while preparing data. They mean "nothing yet", not EOF; timeouts only measure gaps between real data bytes.
+2. **`usbfs` sysfs driver name:** after claiming a USB interface through `usbdevfs`, sysfs shows `driver -> usbfs`. That is not a kernel driver and must not cause the interface to be skipped.
+3. **Chunked IPP header coalescing:** the HP M427fdw IPP parser rejects an IPP attribute block split across multiple HTTP chunks (`0x0400`). The bridge buffers the first 16 KB (`USB_CHUNK`) so the entire IPP header stays in chunk 1 (and requests ≤ 16 KB convert cleanly to `Content-Length`), and packs outgoing streams into 16 KB 512-byte-aligned USB bulk writes to avoid thousands of tiny 2–6 byte chunk-framing short packets.
+4. **iOS AirPrint over multicast-dropping Wi-Fi:** Avahi 0.8 replies via multicast even when iOS sets the RFC 6762 QU (`0x8001`) unicast-response bit, and many Wi-Fi routers drop downlink mDNS multicast frames to phones. The built-in unicast mDNS thread (`-M`) listens on `224.0.0.251:5353` alongside Avahi (`SO_REUSEADDR`) and sends compact pure-IPv4 unicast UDP replies only to remote queriers (ignoring self/loopback), avoiding Avahi name conflicts.
 
 ## Not yet verified
 
-- Using it at the same time as HP Smart on the printer's network port: while one side is scanning, the other should get "busy" and recover right after.
-- Whether Windows can discover and use it through "Add a scanner", and whether macOS Image Capture works.
-- Recovery after a full router reboot. The init script follows procd conventions, but a real reboot hasn't been tested.
-- Other HP printer models. Please open an issue with your results. You can check first with `tools/usbhttp-probe` whether your printer offers eSCL over USB.
+- Simultaneous use with HP Smart on the printer's network port under load.
+- Full router reboot recovery test (init script follows standard procd conventions).
+- Other HP MFP models (test first with `tools/usbhttp-probe` and open an issue with your findings).

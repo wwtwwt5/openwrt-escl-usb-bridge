@@ -3,33 +3,111 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>扫描 · HP M427fdw</title>
+<title>打印与扫描 · HP M427fdw</title>
 <style>
-  :root { color-scheme: light dark; --accent: #2563eb; --muted: #6b7280; --line: #8884; --ok: #16a34a; --busy: #d97706; --err: #dc2626; }
+  :root {
+    color-scheme: light dark;
+    --accent: #2563eb;
+    --accent-soft: #2563eb18;
+    --muted: #6b7280;
+    --line: #8884;
+    --ok: #16a34a;
+    --busy: #d97706;
+    --err: #dc2626;
+    --bg-sub: #8881;
+  }
   * { box-sizing: border-box; }
-  body { margin: 0 auto; padding: 24px 16px 48px; max-width: 860px; font: 15px/1.6 system-ui, -apple-system, "Segoe UI", "PingFang SC", "Microsoft YaHei", sans-serif; }
+  body { margin: 0 auto; padding: 22px 16px 52px; max-width: 880px; font: 15px/1.6 system-ui, -apple-system, "Segoe UI", "PingFang SC", "Microsoft YaHei", sans-serif; }
   h1 { font-size: 22px; margin: 0; }
-  .sub { color: var(--muted); margin: 2px 0 18px; font-size: 13px; }
+  .sub { color: var(--muted); margin: 2px 0 16px; font-size: 13px; }
   .card { border: 1px solid var(--line); border-radius: 12px; padding: 16px 18px; margin-bottom: 16px; }
   .card h2 { font-size: 15px; margin: 0 0 12px; }
-  .status { display: flex; flex-wrap: wrap; gap: 6px 24px; align-items: center; }
-  .dot { display: inline-block; width: 10px; height: 10px; border-radius: 50%; background: var(--muted); margin-right: 6px; }
+  .status-list { display: flex; flex-direction: column; gap: 6px; }
+  .status { display: flex; flex-wrap: wrap; gap: 4px 18px; align-items: center; }
+  .st-label { color: var(--muted); font-size: 13px; min-width: 34px; }
+  .dot { display: inline-block; width: 10px; height: 10px; border-radius: 50%; background: var(--muted); margin-right: 6px; vertical-align: middle; }
   .dot.ok { background: var(--ok); } .dot.busy { background: var(--busy); } .dot.err { background: var(--err); }
-  .grid { display: grid; grid-template-columns: 72px minmax(0, 260px); gap: 10px 12px; align-items: center; }
+
+  /* Tabs */
+  .tabs { display: inline-flex; gap: 4px; padding: 4px; border: 1px solid var(--line); border-radius: 10px; margin-bottom: 16px; background: var(--bg-sub); }
+  .tab { font: inherit; font-weight: 600; padding: 6px 22px; border: none; border-radius: 7px; background: transparent; color: var(--muted); cursor: pointer; }
+  .tab.active { background: var(--accent); color: #fff; }
+  .tab:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+
+  .grid { display: grid; grid-template-columns: 84px minmax(0, 290px); gap: 10px 12px; align-items: center; }
   .grid label { color: var(--muted); }
-  select { font: inherit; padding: 5px 8px; border-radius: 8px; border: 1px solid var(--line); background: transparent; color: inherit; width: 100%; }
+  select, input[type="number"], input[type="text"] {
+    font: inherit; padding: 5px 9px; border-radius: 8px; border: 1px solid var(--line);
+    background: transparent; color: inherit; width: 100%;
+  }
   .actions { margin-top: 16px; display: flex; gap: 10px; flex-wrap: wrap; align-items: center; }
   button { font: inherit; padding: 7px 18px; border-radius: 8px; border: 1px solid var(--line); background: transparent; color: inherit; cursor: pointer; }
   button.primary { background: var(--accent); border-color: var(--accent); color: #fff; }
-  button:disabled { opacity: .5; cursor: default; }
-  #msg { margin-top: 12px; min-height: 1.6em; }
-  #msg.ok { color: var(--ok); } #msg.warn { color: var(--busy); } #msg.err { color: var(--err); }
+  button.small { padding: 3px 9px; font-size: 13px; border-radius: 6px; }
+  button:disabled { opacity: .48; cursor: default; }
+
+  #msg, #pmsg { margin-top: 12px; min-height: 1.6em; }
+  .ok { color: var(--ok); } .warn { color: var(--busy); } .err { color: var(--err); }
+
+  /* Dropzone & Global Drop Overlay */
+  .dropzone {
+    border: 2px dashed var(--line); border-radius: 12px; padding: 26px 18px; text-align: center;
+    cursor: pointer; transition: border-color .15s, background .15s; background: var(--bg-sub);
+  }
+  .dropzone:hover, .dropzone.over { border-color: var(--accent); background: var(--accent-soft); }
+  .dz-title { font-weight: 600; font-size: 16px; margin-bottom: 4px; }
+  .dz-sub { color: var(--muted); font-size: 13px; }
+  #dropOverlay {
+    position: fixed; inset: 0; z-index: 999; display: flex; align-items: center; justify-content: center;
+    background: #0008; backdrop-filter: blur(2px); pointer-events: none;
+  }
+  #dropOverlay[hidden] { display: none; }
+  #dropOverlay .box {
+    border: 2px dashed #fff; border-radius: 16px; padding: 32px 44px; color: #fff;
+    background: #1e3a8acc; font-size: 18px; font-weight: 600; text-align: center;
+  }
+
+  /* Print queue */
+  #pfileWarn { margin-top: 10px; padding: 8px 12px; border-radius: 8px; border: 1px solid var(--busy); background: #d9770614; font-size: 13.5px; white-space: pre-line; }
+  #pqueue { margin-top: 14px; display: flex; flex-direction: column; gap: 12px; }
+  .pfile {
+    display: flex; flex-wrap: wrap; gap: 8px 12px; align-items: center;
+    border: 1px solid var(--line); border-radius: 9px; padding: 9px 12px;
+  }
+  .badge { font-size: 12px; font-weight: 700; padding: 2px 7px; border-radius: 5px; background: var(--accent-soft); color: var(--accent); }
+  .badge.warn { background: #d9770622; color: var(--busy); }
+  .pf-name { font-weight: 600; word-break: break-all; flex: 1 1 200px; }
+  .pf-meta { color: var(--muted); font-size: 13px; }
+  .pf-ops { display: flex; gap: 6px; }
+  .img-group { border: 1px solid var(--line); border-radius: 9px; padding: 10px 12px; }
+  .img-group-head { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 8px; margin-bottom: 10px; font-size: 13.5px; }
+  .img-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(128px, 1fr)); gap: 10px; }
+  .pimg { position: relative; border: 1px solid var(--line); border-radius: 8px; padding: 6px; text-align: center; font-size: 12.5px; }
+  .pimg-wrap { width: 100%; aspect-ratio: 210 / 297; background: #fff; border-radius: 4px; display: flex; align-items: center; justify-content: center; overflow: hidden; }
+  .pimg-wrap img { max-width: 100%; max-height: 100%; object-fit: contain; transition: transform .15s; }
+  .pimg-bar { display: flex; justify-content: center; gap: 4px; margin-top: 6px; }
+  .pimg-bar button { padding: 2px 7px; font-size: 12px; border-radius: 5px; }
+  .pimg-cap { color: var(--muted); margin-top: 3px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+
+  /* Progress bar */
+  .prog { height: 7px; border-radius: 99px; background: var(--bg-sub); overflow: hidden; margin-top: 12px; }
+  .prog > div { height: 100%; width: 0%; background: var(--accent); transition: width .15s; }
+  .prog.indet > div { width: 40%; animation: indet 1.2s ease-in-out infinite; }
+  @keyframes indet { 0% { transform: translateX(-100%); } 100% { transform: translateX(260%); } }
+
+  /* Print history */
+  .phist-item { display: flex; flex-wrap: wrap; gap: 4px 12px; padding: 7px 0; border-top: 1px solid var(--line); font-size: 13.5px; align-items: baseline; }
+  .phist-item:first-child { border-top: none; padding-top: 0; }
+  .phist-name { font-weight: 600; word-break: break-all; }
+  .phist-meta { color: var(--muted); font-size: 12.5px; }
+
+  /* Scan results */
   #results { display: flex; flex-direction: column; gap: 20px; }
   .batch + .batch { border-top: 1px solid var(--line); padding-top: 16px; }
-  .bhead { display: flex; flex-wrap: wrap; gap: 4px 14px; align-items: baseline; }
+  .bhead { display: flex; flex-wrap: wrap; gap: 6px 14px; align-items: center; }
   .btitle { font-weight: 600; }
   .bstat { color: var(--muted); font-size: 13px; }
-  .blinks { display: flex; gap: 14px; }
+  .blinks { display: flex; flex-wrap: wrap; gap: 10px 14px; align-items: center; }
   .blinks a { font-weight: 600; }
   .runs { color: var(--muted); font-size: 12.5px; margin: 2px 0 10px; }
   .pages { display: grid; grid-template-columns: repeat(auto-fill, minmax(120px, 1fr)); gap: 10px; }
@@ -45,73 +123,162 @@
 </style>
 </head>
 <body>
-<h1>扫描</h1>
+<h1>打印与扫描</h1>
 <p class="sub" id="model">HP LaserJet MFP M427fdw · 通过路由器 USB 连接</p>
 
 <div class="card">
-  <div class="status">
-    <span><span class="dot" id="dot"></span><span id="state">正在读取扫描仪状态…</span></span>
-    <span class="hint" id="adf"></span>
+  <div class="status-list">
+    <div class="status">
+      <span class="st-label">打印</span>
+      <span><span class="dot" id="pdot"></span><span id="pstate">正在读取打印机状态…</span></span>
+      <span class="hint" id="ptray"></span>
+    </div>
+    <div class="status">
+      <span class="st-label">扫描</span>
+      <span><span class="dot" id="dot"></span><span id="state">正在读取扫描仪状态…</span></span>
+      <span class="hint" id="adf"></span>
+    </div>
   </div>
 </div>
 
-<div class="card">
-  <h2>扫描设置</h2>
-  <div class="grid">
-    <label for="src">来源</label>
-    <select id="src">
-      <option value="platen">玻璃板</option>
-      <option value="adf">进纸器 · 单面</option>
-      <option value="adf-duplex">进纸器 · 双面</option>
-    </select>
-    <label for="color">颜色</label>
-    <select id="color">
-      <option value="RGB24">彩色</option>
-      <option value="Grayscale8">灰度</option>
-    </select>
-    <label for="res">分辨率</label>
-    <select id="res"></select>
-    <label for="size">纸张</label>
-    <select id="size">
-      <option value="A4">A4</option>
-      <option value="Letter">Letter</option>
-    </select>
-    <label for="fmt">格式</label>
-    <select id="fmt">
-      <option value="application/pdf">PDF（所有页合成一个文件）</option>
-      <option value="image/jpeg">JPEG 图片（每页一张）</option>
-    </select>
-  </div>
-  <div class="actions">
-    <button class="primary" id="go">开始扫描</button>
-    <button id="more" hidden disabled>继续扫描</button>
-    <button id="cancel" disabled>取消</button>
-  </div>
-  <div id="msg"></div>
+<div class="tabs" role="tablist">
+  <button class="tab active" id="tabPrint" role="tab" aria-selected="true" type="button">打印</button>
+  <button class="tab" id="tabScan" role="tab" aria-selected="false" type="button">扫描</button>
 </div>
 
-<div class="card" id="resultsCard" hidden>
-  <h2>扫描结果</h2>
-  <div id="results"></div>
-  <div class="actions">
-    <button id="mergeall" hidden>全部合成一个 PDF</button>
-    <button id="dlall">全部下载</button>
-    <button id="clear">清空</button>
+<!-- ============================== PRINT PANEL ============================== -->
+<section id="printPanel">
+  <div class="card">
+    <h2>选择或拖入要打印的文件</h2>
+    <div class="dropzone" id="dropzone" tabindex="0" role="button" aria-label="选择或拖入要打印的文件">
+      <div class="dz-title">拖文件到这里，点击选择，或直接 Ctrl+V 粘贴截图</div>
+      <div class="dz-sub">支持 PDF、JPG / PNG / WebP / BMP（多张图片自动合成为多页 A4，可自动双面）</div>
+    </div>
+    <input type="file" id="fileInput" multiple accept=".pdf,application/pdf,image/*" hidden>
+    <div id="pfileWarn" hidden></div>
+    <div id="pqueue"></div>
   </div>
-</div>
 
-<div class="card hint">
-  <ul>
-    <li>玻璃板：文件正面朝下；进纸器：正面朝上、顶边先进。</li>
-    <li>每扫完一页就会显示在"扫描结果"里；选 PDF 时，全部扫完后自动合成一个 PDF 文件。</li>
-    <li>卡纸或中途停下时：处理好后把还没扫的纸放回进纸器（卡坏的页可以改用玻璃板），点"继续扫描"，新扫的页会接在上一份后面，合成同一个 PDF。扫重了的页点缩略图右上角的 × 删除。</li>
-    <li>"全部合成一个 PDF"会把这个页面上所有扫描结果按扫描顺序合成一个文件。</li>
-    <li>打印机同一时间只能执行一个扫描任务。有人正在用 HP Smart 或其他电脑扫描时，这里会显示"忙碌"，稍等片刻再试即可。</li>
-    <li>不扫描时本服务不占用扫描仪，不影响打印。</li>
-    <li>扫描结果只保存在你的浏览器里，关闭页面前请先下载。</li>
-    <li>电脑也可以直接添加这台扫描仪：macOS 在"系统设置 → 打印机与扫描仪"或"图像捕捉"里；Windows 可以在"设置 → 蓝牙和其他设备 → 打印机和扫描仪"里尝试添加。</li>
-  </ul>
-</div>
+  <div class="card">
+    <h2>打印设置</h2>
+    <div class="grid">
+      <label for="pcopies">份数</label>
+      <input id="pcopies" type="number" min="1" max="99" value="1">
+      <label for="psides">单双面</label>
+      <select id="psides">
+        <option value="one-sided">单面</option>
+        <option value="two-sided-long-edge">双面 · 长边翻页（推荐）</option>
+        <option value="two-sided-short-edge">双面 · 短边翻页</option>
+      </select>
+      <label for="ptraySel">纸盒</label>
+      <select id="ptraySel">
+        <option value="auto">自动（纸盒 2 · A4）</option>
+        <option value="tray-2">纸盒 2</option>
+        <option value="tray-1">纸盒 1（多用途进纸器）</option>
+        <option value="manual">手动进纸</option>
+      </select>
+      <label for="pscale">缩放</label>
+      <select id="pscale">
+        <option value="fit">适应纸张（不裁切，推荐）</option>
+        <option value="auto">自动</option>
+        <option value="none">原始大小（100%）</option>
+        <option value="fill">铺满纸张（可能裁切）</option>
+      </select>
+      <label for="porient">方向</label>
+      <select id="porient">
+        <option value="auto">自动</option>
+        <option value="3">纵向</option>
+        <option value="4">横向</option>
+      </select>
+      <label for="pranges" id="prangesLbl">页码范围</label>
+      <input id="pranges" type="text" placeholder="全部（例如 1-3, 5，仅对 PDF 生效）">
+    </div>
+    <div class="actions">
+      <button class="primary" id="pgo" type="button" disabled>开始打印</button>
+      <button id="pcancel" type="button" disabled>取消打印</button>
+      <button id="pclear" type="button" disabled>清空文件</button>
+    </div>
+    <div class="prog" id="pprogWrap" hidden><div id="pprogBar"></div></div>
+    <div id="pmsg"></div>
+  </div>
+
+  <div class="card" id="phistCard" hidden>
+    <h2>本次打印记录</h2>
+    <div id="phist"></div>
+  </div>
+
+  <div class="card hint">
+    <ul>
+      <li>支持直接打印 <strong>PDF</strong>（最大 75 MB）与常见图片（JPG / PNG / WebP / BMP），也支持随时 <strong>Ctrl+V</strong> 粘贴截图。</li>
+      <li>多张图片会自动纠正方向、转为黑白灰度并排版为多页 A4，选择“双面”即可直接正反面打印。</li>
+      <li>Word / Excel / PPT 文件请先在办公软件中“另存为 PDF”后拖入，或直接使用电脑上已安装的网络打印机驱动打印。</li>
+      <li>默认按纸盒 2 的 A4 纸提交并适应纸张，避免纸型不匹配导致打印机面板暂停等待。</li>
+      <li>手机（iPhone AirPrint / Android 系统打印）在同一局域网下也可直接搜索并免驱打印，与电脑 9100 端口打印互不干扰。</li>
+    </ul>
+  </div>
+</section>
+
+<!-- ============================== SCAN PANEL ============================== -->
+<section id="scanPanel" hidden>
+  <div class="card">
+    <h2>扫描设置</h2>
+    <div class="grid">
+      <label for="src">来源</label>
+      <select id="src">
+        <option value="platen">玻璃板</option>
+        <option value="adf">进纸器 · 单面</option>
+        <option value="adf-duplex">进纸器 · 双面</option>
+      </select>
+      <label for="color">颜色</label>
+      <select id="color">
+        <option value="RGB24">彩色</option>
+        <option value="Grayscale8">灰度</option>
+      </select>
+      <label for="res">分辨率</label>
+      <select id="res"></select>
+      <label for="size">纸张</label>
+      <select id="size">
+        <option value="A4">A4</option>
+        <option value="Letter">Letter</option>
+      </select>
+      <label for="fmt">格式</label>
+      <select id="fmt">
+        <option value="application/pdf">PDF（所有页合成一个文件）</option>
+        <option value="image/jpeg">JPEG 图片（每页一张）</option>
+      </select>
+    </div>
+    <div class="actions">
+      <button class="primary" id="go" type="button">开始扫描</button>
+      <button id="more" type="button" hidden disabled>继续扫描</button>
+      <button id="cancel" type="button" disabled>取消</button>
+    </div>
+    <div id="msg"></div>
+  </div>
+
+  <div class="card" id="resultsCard" hidden>
+    <h2>扫描结果</h2>
+    <div id="results"></div>
+    <div class="actions">
+      <button id="mergeall" type="button" hidden>全部合成一个 PDF</button>
+      <button id="dlall" type="button">全部下载</button>
+      <button id="clear" type="button">清空</button>
+    </div>
+  </div>
+
+  <div class="card hint">
+    <ul>
+      <li>玻璃板：文件正面朝下；进纸器：正面朝上、顶边先进。</li>
+      <li>每扫完一页就会显示在"扫描结果"里；选 PDF 时，全部扫完后自动合成一个 PDF 文件，也可直接点"打印这份"实现网络复印。</li>
+      <li>卡纸或中途停下时：处理好后把还没扫的纸放回进纸器（卡坏的页可以改用玻璃板），点"继续扫描"，新扫的页会接在上一份后面，合成同一个 PDF。扫重了的页点缩略图右上角的 × 删除。</li>
+      <li>"全部合成一个 PDF"会把这个页面上所有扫描结果按扫描顺序合成一个文件。</li>
+      <li>打印机同一时间只能执行一个扫描任务。有人正在用 HP Smart 或其他电脑扫描时，这里会显示"忙碌"，稍等片刻再试即可。</li>
+      <li>不扫描时本服务不占用扫描仪，不影响打印。</li>
+      <li>扫描结果只保存在你的浏览器里，关闭页面前请先下载。</li>
+    </ul>
+  </div>
+</section>
+
+<div id="dropOverlay" hidden><div class="box">松开鼠标，添加到打印队列</div></div>
 
 <script>
 'use strict';
@@ -144,11 +311,71 @@ const COLOR_LABEL = { RGB24: '彩色', Grayscale8: '灰度' };
 const MAX_NET_ERRORS = 5;
 const CONTINUE_HINT = '处理好后把还没扫的纸放回去，点"继续扫描"会接着这份往后扫。';
 
+const PSTATE = {
+  3: ['空闲，可以打印', 'ok'],
+  4: ['正在打印', 'busy'],
+  5: ['已暂停 / 故障', 'err'],
+};
+const PREASON = {
+  'media-empty': '缺纸',
+  'media-needed': '请装入纸张',
+  'media-low': '纸张不足',
+  'media-jam': '卡纸',
+  'cover-open': '盖板打开',
+  'door-open': '机盖打开',
+  'toner-empty': '碳粉耗尽',
+  'toner-low': '碳粉偏低',
+  'marker-supply-empty': '耗材耗尽',
+  'marker-supply-low': '耗材偏低',
+  'output-area-full': '出纸口已满',
+  'paused': '打印机已暂停',
+  'offline': '打印机离线',
+  'moving-to-paused': '正在暂停',
+  'stopping': '正在停止',
+};
+const PREASON_IGNORE = new Set(['none', 'wifi-not-configured-report', 'wifi-not-configured']);
+const JOB_STATE = {
+  3: '排队等待中',
+  4: '已挂起',
+  5: '正在打印',
+  6: '处理已停止',
+  7: '已取消',
+  8: '已中止',
+  9: '打印完成',
+};
+const MEDIA_LABEL = {
+  'iso_a4_210x297mm': 'A4',
+  'na_letter_8.5x11in': 'Letter',
+  'iso_a5_148x210mm': 'A5',
+  'jis_b5_182x257mm': 'B5',
+  'na_legal_8.5x14in': 'Legal',
+};
+const SIDES_LABEL = { 'one-sided': '单面', 'two-sided-long-edge': '双面长边', 'two-sided-short-edge': '双面短边' };
+const OFFICE_RE = /\.(docx?|xlsx?|pptx?|wps|et|dps|odt|ods|odp)$/i;
+const IMAGE_EXT_RE = /\.(jpe?g|png|webp|bmp|gif|avif|svg)$/i;
+
 let resolutions = { ...FALLBACK_RES };
 let scanning = false, cancelled = false, jobPath = null, lastAdf = '', aborter = null;
-let objectUrls = [];
+let scanUrls = [], printUrls = [];
 let thumbQueue = Promise.resolve();
 let batches = [];                                                   // in scan order
+
+let activeTab = 'print';
+let ippReqId = 1;
+let printCaps = {
+  maxPdfBytes: 75 * 1024 * 1024,
+  readyMedia: 'iso_a4_210x297mm',
+  readySize: [21000, 29700],
+  readySource: 'tray-2',
+  pageRanges: true,
+  sides: ['one-sided', 'two-sided-long-edge', 'two-sided-short-edge'],
+  scaling: ['fit', 'auto', 'none', 'fill'],
+  formats: ['application/pdf', 'image/jpeg'],
+};
+let pdfQueue = [];        // [{ id, name, blob, size, encrypted, fromScan }]
+let imgQueue = [];        // [{ id, name, file, url, thumbUrl, rot }]
+let nextItemId = 1;
+let printing = false, printCancelled = false, activeXhr = null, activeJobId = null;
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const parseXml = (text) => new DOMParser().parseFromString(text, 'application/xml');
@@ -156,108 +383,256 @@ const first = (node, tag) => { const e = node.getElementsByTagNameNS('*', tag)[0
 const pad = (n) => String(n).padStart(2, '0');
 const fmtSize = (n) => n >= 1048576 ? (n / 1048576).toFixed(1) + ' MB' : Math.max(1, Math.round(n / 1024)) + ' KB';
 const errText = (e) => (e && e.message) || String(e);
-function newUrl(blob) { const u = URL.createObjectURL(blob); objectUrls.push(u); return u; }
+function newUrl(blob, bucket = scanUrls) { const u = URL.createObjectURL(blob); bucket.push(u); return u; }
 
 function setMsg(text, cls = '') { const m = $('#msg'); m.textContent = text; m.className = cls; }
+function setPMsg(text, cls = '') { const m = $('#pmsg'); m.textContent = text; m.className = cls; }
 function showState(text, cls, adf) { $('#state').textContent = text; $('#dot').className = 'dot ' + cls; $('#adf').textContent = adf; }
+function showPState(text, cls, info) { $('#pstate').textContent = text; $('#pdot').className = 'dot ' + cls; $('#ptray').textContent = info; }
 
-async function loadCaps() {
-  try {
-    const r = await fetch('/eSCL/ScannerCapabilities', { cache: 'no-store' });
-    if (!r.ok) throw new Error('HTTP ' + r.status);
-    const doc = parseXml(await r.text());
-    const list = (section) => {
-      const s = doc.getElementsByTagNameNS('*', section)[0];
-      if (!s) return null;
-      const v = [...s.getElementsByTagNameNS('*', 'XResolution')].map((e) => +e.textContent).filter((n) => n > 0);
-      return v.length ? [...new Set(v)].sort((a, b) => a - b) : null;
-    };
-    resolutions = { platen: list('PlatenInputCaps') || FALLBACK_RES.platen, adf: list('AdfSimplexInputCaps') || FALLBACK_RES.adf };
-    const model = first(doc, 'MakeAndModel');
-    if (model) $('#model').textContent = model + ' · 通过路由器 USB 连接';
-    if (!doc.getElementsByTagNameNS('*', 'AdfDuplexInputCaps')[0]) $('#src option[value="adf-duplex"]').disabled = true;
-  } catch (e) { /* keep the fallback lists */ }
-  fillRes();
+function switchTab(tab, updateHash = true) {
+  activeTab = tab === 'scan' ? 'scan' : 'print';
+  const isPrint = activeTab === 'print';
+  $('#printPanel').hidden = !isPrint;
+  $('#scanPanel').hidden = isPrint;
+  $('#tabPrint').classList.toggle('active', isPrint);
+  $('#tabScan').classList.toggle('active', !isPrint);
+  $('#tabPrint').setAttribute('aria-selected', String(isPrint));
+  $('#tabScan').setAttribute('aria-selected', String(!isPrint));
+  if (updateHash && location.hash !== '#' + activeTab) history.replaceState(null, '', '#' + activeTab);
 }
 
-function fillRes() {
-  const key = $('#src').value === 'platen' ? 'platen' : 'adf';
-  const sel = $('#res'), prev = +sel.value || 300, list = resolutions[key];
-  sel.innerHTML = '';
-  for (const r of list) {
-    const o = document.createElement('option');
-    o.value = r;
-    o.textContent = r + ' dpi' + (r === 300 ? '（推荐）' : r >= 600 ? '（文件很大）' : '');
-    sel.append(o);
-  }
-  sel.value = list.includes(prev) ? prev : (list.filter((r) => r <= 300).pop() || list[0]);
-}
+/* --------------------------------------------------------------- IPP 2.0 */
 
-async function readStatus() {
-  const r = await fetch('/eSCL/ScannerStatus', { cache: 'no-store' });
-  if (!r.ok) { const e = new Error('HTTP ' + r.status); e.status = r.status; throw e; }
-  return parseXml(await r.text());
-}
+const TE = new TextEncoder(), TD = new TextDecoder();
 
-async function pollStatus() {
-  try {
-    const doc = await readStatus();
-    const st = first(doc, 'State');
-    lastAdf = first(doc, 'AdfState');
-    const [label, cls] = STATE[st] || [st || '未知状态', ''];
-    showState(label, cls, lastAdf ? (ADF[lastAdf] || lastAdf) : '');
-  } catch (e) {
-    if (e.status) showState(e.status === 503 ? '打印机未连接，或暂时无法访问' : '读取状态失败（HTTP ' + e.status + '）', 'err', '');
-    else showState('无法连接扫描服务', 'err', '');
-  }
-}
-
-/* final state of one job as the printer reports it in ScannerStatus */
-async function jobInfo(job) {
-  try {
-    const doc = await readStatus();
-    lastAdf = first(doc, 'AdfState');
-    for (const j of doc.getElementsByTagNameNS('*', 'JobInfo')) {
-      const uri = first(j, 'JobUri');
-      if (!uri || new URL(uri, location.href).pathname !== job) continue;
-      return {
-        state: first(j, 'JobState'),
-        reasons: [...j.getElementsByTagNameNS('*', 'JobStateReason')].map((e) => e.textContent.trim()),
-        images: parseInt(first(j, 'ImagesCompleted'), 10) || 0,
-      };
+function ippEncode(opId, opAttrs, jobAttrs = []) {
+  const chunks = [];
+  const u8 = (...a) => chunks.push(new Uint8Array(a));
+  const u16 = (v) => u8((v >> 8) & 255, v & 255);
+  const u32 = (v) => u8((v >>> 24) & 255, (v >>> 16) & 255, (v >>> 8) & 255, v & 255);
+  const emit = (a) => {
+    const nb = TE.encode(a.name || '');
+    if (a.tag === 'col') {
+      u8(0x34); u16(nb.length); chunks.push(nb); u16(0);
+      for (const m of a.members) {
+        const mn = TE.encode(m.name);
+        u8(0x4a); u16(0); u16(mn.length); chunks.push(mn);
+        emit({ ...m, name: '' });
+      }
+      u8(0x37); u16(0); u16(0);
+      return;
     }
-  } catch (e) { /* status not available */ }
-  return null;
+    let vb;
+    if (a.tag === 0x21 || a.tag === 0x23) {
+      vb = new Uint8Array(4);
+      new DataView(vb.buffer).setInt32(0, a.value, false);
+    } else if (a.tag === 0x22) {
+      vb = new Uint8Array([a.value ? 1 : 0]);
+    } else if (a.tag === 0x33) {
+      vb = new Uint8Array(8);
+      const dv = new DataView(vb.buffer);
+      dv.setInt32(0, a.value[0], false);
+      dv.setInt32(4, a.value[1], false);
+    } else {
+      vb = TE.encode(String(a.value));
+    }
+    u8(a.tag); u16(nb.length); chunks.push(nb); u16(vb.length); chunks.push(vb);
+  };
+  u8(2, 0); u16(opId); u32(ippReqId++);
+  u8(0x01);
+  for (const a of opAttrs) emit(a);
+  if (jobAttrs.length) {
+    u8(0x02);
+    for (const a of jobAttrs) emit(a);
+  }
+  u8(0x03);
+  const total = chunks.reduce((s, c) => s + c.byteLength, 0);
+  const out = new Uint8Array(total);
+  let off = 0;
+  for (const c of chunks) { out.set(c, off); off += c.byteLength; }
+  return out;
 }
 
-function readForm() {
-  return { src: $('#src').value, color: $('#color').value, res: +$('#res').value, size: $('#size').value, fmt: $('#fmt').value };
+function ippDecode(buf) {
+  const b = new Uint8Array(buf);
+  if (b.length < 8) throw new Error('IPP 响应过短');
+  const dv = new DataView(b.buffer, b.byteOffset, b.byteLength);
+  const status = dv.getUint16(2, false);
+  const groups = [];
+  let g = null, curAttr = null, pendingMember = null;
+  const colStack = [];
+  let i = 8;
+  const readVal = (tag, start, len) => {
+    if ((tag === 0x21 || tag === 0x23) && len === 4) return dv.getInt32(start, false);
+    if (tag === 0x22 && len >= 1) return !!b[start];
+    if (tag === 0x33 && len === 8) return [dv.getInt32(start, false), dv.getInt32(start + 4, false)];
+    if (tag === 0x10 || tag === 0x12 || tag === 0x13) return null;
+    return TD.decode(b.subarray(start, start + len));
+  };
+  while (i < b.length) {
+    const tag = b[i++];
+    if (tag === 0x03) break;
+    if (tag < 0x10) { g = { tag, attrs: {} }; groups.push(g); curAttr = null; continue; }
+    if (i + 2 > b.length) break;
+    const nl = dv.getUint16(i, false); i += 2;
+    const n = TD.decode(b.subarray(i, i + nl)); i += nl;
+    if (i + 2 > b.length) break;
+    const vl = dv.getUint16(i, false); i += 2;
+    const vStart = i; i += vl;
+    if (!g) continue;
+    if (tag === 0x34) {
+      const obj = {};
+      if (colStack.length) {
+        const p = colStack[colStack.length - 1], k = pendingMember || n || '_';
+        p[k] = p[k] === undefined ? obj : (Array.isArray(p[k]) ? [...p[k], obj] : [p[k], obj]);
+        pendingMember = null;
+      } else {
+        const k = n || curAttr; curAttr = k;
+        (g.attrs[k] = g.attrs[k] || []).push(obj);
+      }
+      colStack.push(obj);
+      continue;
+    }
+    if (tag === 0x37) { colStack.pop(); continue; }
+    if (tag === 0x4a) { pendingMember = TD.decode(b.subarray(vStart, vStart + vl)); continue; }
+    const val = readVal(tag, vStart, vl);
+    if (colStack.length) {
+      const p = colStack[colStack.length - 1], k = pendingMember || '_';
+      p[k] = p[k] === undefined ? val : (Array.isArray(p[k]) ? [...p[k], val] : [p[k], val]);
+      pendingMember = null;
+    } else {
+      const k = n || curAttr; curAttr = k;
+      (g.attrs[k] = g.attrs[k] || []).push(val);
+    }
+  }
+  const attrs = {};
+  for (const gr of groups) if (gr.tag !== 1) Object.assign(attrs, gr.attrs);
+  const opAttrs = (groups.find((gr) => gr.tag === 1) || {}).attrs || {};
+  return { status, attrs, opAttrs, groups };
 }
 
-/* Pages are always requested as JPEG: the printer then delivers one document per
- * page, so no single transfer lasts for the whole batch. PDF is assembled here. */
-function settingsXml(o) {
-  const [w, h] = SIZES[o.size];
-  const feeder = o.src !== 'platen';
-  return '<?xml version="1.0" encoding="UTF-8"?>\n' +
-    '<scan:ScanSettings xmlns:scan="http://schemas.hp.com/imaging/escl/2011/05/03" xmlns:pwg="http://www.pwg.org/schemas/2010/12/sm">' +
-    '<pwg:Version>2.0</pwg:Version>' +
-    '<pwg:ScanRegions><pwg:ScanRegion>' +
-    `<pwg:Height>${h}</pwg:Height><pwg:ContentRegionUnits>escl:ThreeHundredthsOfInches</pwg:ContentRegionUnits>` +
-    `<pwg:Width>${w}</pwg:Width><pwg:XOffset>0</pwg:XOffset><pwg:YOffset>0</pwg:YOffset>` +
-    '</pwg:ScanRegion></pwg:ScanRegions>' +
-    '<pwg:DocumentFormat>image/jpeg</pwg:DocumentFormat>' +
-    `<pwg:InputSource>${feeder ? 'Feeder' : 'Platen'}</pwg:InputSource>` +
-    `<scan:ColorMode>${o.color}</scan:ColorMode>` +
-    `<scan:XResolution>${o.res}</scan:XResolution><scan:YResolution>${o.res}</scan:YResolution>` +
-    (feeder ? `<scan:Duplex>${o.src === 'adf-duplex'}</scan:Duplex>` : '') +
-    '</scan:ScanSettings>';
+function printerUri() { return `ipp://${location.host}/ipp/print`; }
+
+function ippPost(body, onProgress, onXhr) {
+  return new Promise((resolve, reject) => {
+    const xhr = new XMLHttpRequest();
+    xhr.open('POST', '/ipp/print', true);
+    xhr.setRequestHeader('Content-Type', 'application/ipp');
+    xhr.responseType = 'arraybuffer';
+    if (onProgress) xhr.upload.onprogress = (e) => { if (e.lengthComputable) onProgress(e.loaded, e.total); };
+    xhr.onload = () => {
+      if (xhr.status === 200) {
+        try { resolve(ippDecode(xhr.response)); } catch (e) { reject(e); }
+      } else {
+        const msg = xhr.status === 503 ? '打印机未连接或通道正忙，请稍后再试' :
+          xhr.status === 413 ? '文件超出最大允许体积' :
+          xhr.status === 404 ? '打印服务未启用' :
+          xhr.status === 504 ? '打印机响应超时' : '打印服务返回 HTTP ' + xhr.status;
+        const e = new Error(msg);
+        e.httpStatus = xhr.status;
+        reject(e);
+      }
+    };
+    xhr.onerror = () => reject(new Error('无法连接打印服务'));
+    xhr.onabort = () => { const e = new Error('已取消'); e.aborted = true; reject(e); };
+    if (onXhr) onXhr(xhr);
+    xhr.send(body);
+  });
 }
 
-function stamp() {
-  const d = new Date();
-  const time = `${pad(d.getHours())}:${pad(d.getMinutes())}:${pad(d.getSeconds())}`;
-  return { tag: `${d.getFullYear()}${pad(d.getMonth() + 1)}${pad(d.getDate())}-${time.replace(/:/g, '')}`, time };
+function ippErrText(r) {
+  const msg = r.opAttrs['status-message'] && r.opAttrs['status-message'][0];
+  const hex = '0x' + r.status.toString(16).padStart(4, '0');
+  const map = {
+    0x040a: '打印机不支持此文件格式',
+    0x040b: '打印参数不被打印机支持',
+    0x0408: '文件体积超出打印机限制',
+    0x0506: '打印机当前不接受新任务',
+    0x0507: '打印机正忙，请稍后重试',
+  };
+  return (map[r.status] || `打印机拒绝了请求（${hex}）`) + (msg ? `：${msg}` : '');
+}
+
+function formatReasons(list) {
+  if (!list || !list.length) return [];
+  const out = [];
+  for (const raw of list) {
+    if (!raw || PREASON_IGNORE.has(raw)) continue;
+    const base = raw.replace(/-(report|warning|error)$/, '');
+    if (PREASON_IGNORE.has(base)) continue;
+    out.push(PREASON[base] || raw);
+  }
+  return [...new Set(out)];
+}
+
+async function pollPrinter(full = false) {
+  const reqAttrs = full ? ['all'] : [
+    'printer-state', 'printer-state-reasons', 'media-ready', 'media-col-ready',
+    'marker-levels', 'marker-names', 'queued-job-count', 'printer-is-accepting-jobs',
+  ];
+  const opAttrs = [
+    { tag: 0x47, name: 'attributes-charset', value: 'utf-8' },
+    { tag: 0x48, name: 'attributes-natural-language', value: 'en' },
+    { tag: 0x45, name: 'printer-uri', value: printerUri() },
+    ...reqAttrs.map((w, i) => ({ tag: 0x44, name: i ? '' : 'requested-attributes', value: w })),
+  ];
+  try {
+    const r = await ippPost(ippEncode(0x000b, opAttrs));
+    if (r.status >= 0x0400) throw new Error(ippErrText(r));
+    const a = r.attrs;
+    const st = a['printer-state'] && a['printer-state'][0];
+    const reasons = formatReasons(a['printer-state-reasons']);
+    const [baseLabel, baseCls] = PSTATE[st] || ['状态未知', ''];
+    let label = baseLabel, cls = baseCls;
+    if (reasons.length) {
+      label += `（${reasons.join('、')}）`;
+      if (cls === 'ok' && reasons.some((x) => /缺纸|卡纸|盖板|机盖|耗尽|暂停|离线/.test(x))) cls = 'err';
+      else if (cls === 'ok') cls = 'busy';
+    }
+    const readyMedia = (a['media-ready'] && a['media-ready'][0]) || printCaps.readyMedia;
+    const readyCol = a['media-col-ready'] && a['media-col-ready'][0];
+    const readySrc = (readyCol && readyCol['media-source']) || printCaps.readySource;
+    printCaps.readyMedia = readyMedia;
+    printCaps.readySource = readySrc;
+    if (readyCol && readyCol['media-size'] && readyCol['media-size']['x-dimension'] > 0 && readyCol['media-size']['y-dimension'] > 0) {
+      printCaps.readySize = [readyCol['media-size']['x-dimension'], readyCol['media-size']['y-dimension']];
+    }
+
+    const pieces = [];
+    const mName = MEDIA_LABEL[readyMedia] || readyMedia;
+    if (readySrc === 'tray-2') pieces.push(`纸盒 2：${mName}`);
+    else if (readySrc === 'tray-1') pieces.push(`纸盒 1：${mName}`);
+    else if (mName) pieces.push(`就绪纸张：${mName}`);
+    const lvl = a['marker-levels'] && a['marker-levels'][0];
+    if (typeof lvl === 'number' && lvl >= 0) pieces.push(`碳粉 ${lvl}%`);
+    const q = a['queued-job-count'] && a['queued-job-count'][0];
+    if (q > 0) pieces.push(`队列 ${q} 个任务`);
+    showPState(label, cls, pieces.join(' · '));
+
+    const autoOpt = $('#ptraySel option[value="auto"]');
+    if (autoOpt) autoOpt.textContent = `自动（${readySrc === 'tray-1' ? '纸盒 1' : '纸盒 2'} · ${mName}）`;
+
+    if (full) {
+      if (a['pdf-size-constraints'] && a['pdf-size-constraints'][0] > 0) printCaps.maxPdfBytes = a['pdf-size-constraints'][0];
+      else if (a['pdf-k-octets-supported'] && Array.isArray(a['pdf-k-octets-supported'][0])) printCaps.maxPdfBytes = a['pdf-k-octets-supported'][0][1] * 1024;
+      if (a['sides-supported']) {
+        printCaps.sides = a['sides-supported'];
+        for (const opt of $('#psides').options) opt.disabled = !printCaps.sides.includes(opt.value);
+      }
+      if (a['print-scaling-supported']) printCaps.scaling = a['print-scaling-supported'];
+      if (a['page-ranges-supported']) printCaps.pageRanges = !!a['page-ranges-supported'][0];
+      if (a['document-format-supported']) printCaps.formats = a['document-format-supported'];
+      if (a['copies-supported'] && Array.isArray(a['copies-supported'][0])) {
+        $('#pcopies').max = Math.min(99, a['copies-supported'][0][1]);
+      }
+      const model = a['printer-make-and-model'] && a['printer-make-and-model'][0];
+      if (model) $('#model').textContent = model + ' · 通过路由器 USB 连接';
+      updatePrintUi();
+    }
+  } catch (e) {
+    showPState(e.httpStatus === 503 ? '打印机未连接，或暂时无法访问' : errText(e), 'err', '');
+  }
 }
 
 /* ------------------------------------------------------------ JPEG -> PDF */
@@ -336,9 +711,576 @@ function buildPdf(pages) {
   return new Blob(parts, { type: 'application/pdf' });
 }
 
-/* --------------------------------------------------------------- results */
+/* ----------------------------------------------------------- print queue */
 
-/* A batch is one document: the pages of a scan plus any "继续扫描" runs. */
+async function inspectPdf(blob) {
+  const head = new Uint8Array(await blob.slice(0, Math.min(blob.size, 65536)).arrayBuffer());
+  const headStr = new TextDecoder('latin1').decode(head.subarray(0, 1024));
+  if (!headStr.includes('%PDF-')) return { valid: false };
+  const tailStart = Math.max(0, blob.size - 65536);
+  const tail = tailStart > 0 ? new Uint8Array(await blob.slice(tailStart).arrayBuffer()) : head;
+  const encRe = /\/Encrypt\b/;
+  const encrypted = encRe.test(new TextDecoder('latin1').decode(head)) || encRe.test(new TextDecoder('latin1').decode(tail));
+  return { valid: true, encrypted };
+}
+
+function showFileWarn(lines) {
+  const box = $('#pfileWarn');
+  if (!lines.length) { box.hidden = true; box.textContent = ''; return; }
+  box.hidden = false;
+  box.textContent = lines.join('\n');
+}
+
+async function addPrintFiles(fileList) {
+  if (printing) return;
+  const warns = [];
+  for (const f of [...fileList]) {
+    const name = f.name || `粘贴图片_${stamp().tag}.png`;
+    const isPdf = f.type === 'application/pdf' || /\.pdf$/i.test(name);
+    const isImg = (f.type && f.type.startsWith('image/')) || IMAGE_EXT_RE.test(name);
+    if (isPdf) {
+      if (f.size > printCaps.maxPdfBytes) {
+        warns.push(`${name} 体积 ${fmtSize(f.size)}，超过了打印机 ${fmtSize(printCaps.maxPdfBytes)} 的单文件限制。`);
+        continue;
+      }
+      const info = await inspectPdf(f);
+      if (!info.valid) {
+        warns.push(`${name} 不是有效的 PDF 文件。`);
+        continue;
+      }
+      pdfQueue.push({ id: nextItemId++, name, blob: f, size: f.size, encrypted: info.encrypted, fromScan: false });
+      if (info.encrypted) warns.push(`${name} 疑似带有加密保护，打印机可能无法直接解析。`);
+    } else if (isImg) {
+      const url = newUrl(f, printUrls);
+      const item = { id: nextItemId++, name, file: f, url, thumbUrl: url, rot: 0 };
+      imgQueue.push(item);
+      thumbQueue = thumbQueue.then(() => makeThumb(f)).then((t) => {
+        if (t) { item.thumbUrl = newUrl(t, printUrls); renderPrintQueue(); }
+      });
+    } else if (OFFICE_RE.test(name)) {
+      warns.push(`暂不支持直接打印 Office 文件（${name}）：请先在 Word / Excel / WPS 中“另存为 PDF”后拖入，或直接使用电脑上的网络打印机驱动打印。`);
+    } else {
+      warns.push(`暂不支持的文件类型：${name}（目前支持 PDF 与常见图片）。`);
+    }
+  }
+  showFileWarn(warns);
+  renderPrintQueue();
+  updatePrintUi();
+}
+
+function sendScanBatchToPrint(b) {
+  const pages = pagesOf(b).filter((p) => p.info);
+  if (!pages.length) return;
+  const blob = buildPdf(pages);
+  pdfQueue.push({
+    id: nextItemId++,
+    name: `scan_${b.tag}.pdf（扫描结果，共 ${pages.length} 页）`,
+    blob,
+    size: blob.size,
+    encrypted: false,
+    fromScan: true,
+  });
+  showFileWarn([]);
+  renderPrintQueue();
+  updatePrintUi();
+  switchTab('print');
+  setPMsg(`已将扫描结果（${pages.length} 页）加入打印队列，确认设置后点“开始打印”。`, 'ok');
+}
+
+function renderPrintQueue() {
+  const root = $('#pqueue');
+  root.innerHTML = '';
+
+  pdfQueue.forEach((item, idx) => {
+    const row = document.createElement('div');
+    row.className = 'pfile';
+    const badge = document.createElement('span');
+    badge.className = 'badge' + (item.encrypted ? ' warn' : '');
+    badge.textContent = item.encrypted ? 'PDF · 加密' : 'PDF';
+    const name = document.createElement('span');
+    name.className = 'pf-name';
+    name.textContent = item.name;
+    const meta = document.createElement('span');
+    meta.className = 'pf-meta';
+    meta.textContent = fmtSize(item.size);
+    const ops = document.createElement('span');
+    ops.className = 'pf-ops';
+    if (pdfQueue.length > 1) {
+      const up = document.createElement('button');
+      up.className = 'small'; up.type = 'button'; up.textContent = '↑'; up.disabled = printing || idx === 0;
+      up.addEventListener('click', () => { [pdfQueue[idx - 1], pdfQueue[idx]] = [pdfQueue[idx], pdfQueue[idx - 1]]; renderPrintQueue(); });
+      const dn = document.createElement('button');
+      dn.className = 'small'; dn.type = 'button'; dn.textContent = '↓'; dn.disabled = printing || idx === pdfQueue.length - 1;
+      dn.addEventListener('click', () => { [pdfQueue[idx + 1], pdfQueue[idx]] = [pdfQueue[idx], pdfQueue[idx + 1]]; renderPrintQueue(); });
+      ops.append(up, dn);
+    }
+    const del = document.createElement('button');
+    del.className = 'small'; del.type = 'button'; del.textContent = '移除'; del.disabled = printing;
+    del.addEventListener('click', () => { pdfQueue.splice(idx, 1); renderPrintQueue(); updatePrintUi(); });
+    ops.append(del);
+    row.append(badge, name, meta, ops);
+    root.append(row);
+  });
+
+  if (imgQueue.length) {
+    const grp = document.createElement('div');
+    grp.className = 'img-group';
+    const head = document.createElement('div');
+    head.className = 'img-group-head';
+    head.innerHTML = `<span><span class="badge">图片组</span> 共 <strong>${imgQueue.length}</strong> 张，将排版为 A4 黑白灰度（共 ${imgQueue.length} 页）</span>`;
+    const grid = document.createElement('div');
+    grid.className = 'img-grid';
+    imgQueue.forEach((im, idx) => {
+      const card = document.createElement('div');
+      card.className = 'pimg';
+      const wrap = document.createElement('div');
+      wrap.className = 'pimg-wrap';
+      const img = new Image();
+      img.src = im.thumbUrl;
+      img.alt = im.name;
+      if (im.rot) img.style.transform = `rotate(${im.rot}deg)`;
+      wrap.append(img);
+      const cap = document.createElement('div');
+      cap.className = 'pimg-cap';
+      cap.title = im.name;
+      cap.textContent = `第 ${idx + 1} 页 · ${im.name}`;
+      const bar = document.createElement('div');
+      bar.className = 'pimg-bar';
+      const rotBtn = document.createElement('button');
+      rotBtn.type = 'button'; rotBtn.textContent = '↻'; rotBtn.title = '顺时针旋转 90°'; rotBtn.disabled = printing;
+      rotBtn.addEventListener('click', () => { im.rot = (im.rot + 90) % 360; renderPrintQueue(); });
+      const leftBtn = document.createElement('button');
+      leftBtn.type = 'button'; leftBtn.textContent = '←'; leftBtn.title = '前移'; leftBtn.disabled = printing || idx === 0;
+      leftBtn.addEventListener('click', () => { [imgQueue[idx - 1], imgQueue[idx]] = [imgQueue[idx], imgQueue[idx - 1]]; renderPrintQueue(); });
+      const rightBtn = document.createElement('button');
+      rightBtn.type = 'button'; rightBtn.textContent = '→'; rightBtn.title = '后移'; rightBtn.disabled = printing || idx === imgQueue.length - 1;
+      rightBtn.addEventListener('click', () => { [imgQueue[idx + 1], imgQueue[idx]] = [imgQueue[idx], imgQueue[idx + 1]]; renderPrintQueue(); });
+      const delBtn = document.createElement('button');
+      delBtn.type = 'button'; delBtn.textContent = '×'; delBtn.title = '移除'; delBtn.disabled = printing;
+      delBtn.addEventListener('click', () => { imgQueue.splice(idx, 1); renderPrintQueue(); updatePrintUi(); });
+      bar.append(rotBtn, leftBtn, rightBtn, delBtn);
+      card.append(wrap, cap, bar);
+      grid.append(card);
+    });
+    grp.append(head, grid);
+    root.append(grp);
+  }
+}
+
+function updatePrintUi() {
+  const totalJobs = pdfQueue.length + (imgQueue.length ? 1 : 0);
+  $('#pgo').disabled = printing || totalJobs === 0;
+  $('#pgo').textContent = totalJobs > 1 ? `开始打印（共 ${totalJobs} 个任务）` : '开始打印';
+  $('#pcancel').disabled = !printing;
+  $('#pclear').disabled = printing || totalJobs === 0;
+  for (const id of ['#pcopies', '#psides', '#ptraySel', '#pscale', '#porient', '#pranges']) $(id).disabled = printing;
+  const showRanges = printCaps.pageRanges && pdfQueue.length > 0;
+  $('#pranges').hidden = !showRanges;
+  $('#prangesLbl').hidden = !showRanges;
+}
+
+function parsePageRanges(str) {
+  const s = (str || '').trim();
+  if (!s) return null;
+  const ranges = [];
+  for (const part of s.split(/[,，\s]+/).filter(Boolean)) {
+    const m = part.match(/^(\d+)(?:-(\d+))?$/);
+    if (!m) throw new Error(`页码范围格式错误：“${part}”（示例：1-3, 5）`);
+    const a = parseInt(m[1], 10), b = m[2] ? parseInt(m[2], 10) : a;
+    if (a < 1 || b < a) throw new Error(`页码范围无效：“${part}”`);
+    ranges.push([a, b]);
+  }
+  return ranges.length ? ranges : null;
+}
+
+/* Render image queue to a multi-page A4 300dpi grayscale PDF (auto EXIF + rotation). */
+async function imagesToA4Pdf(images, scaleMode, orientMode, onStep) {
+  const W = 2480, H = 3508, MARGIN = 50; // A4 @ 300 dpi, ~4.23 mm hardware margin
+  const pages = [];
+  for (let i = 0; i < images.length; i++) {
+    const im = images[i];
+    if (onStep) onStep(i + 1, images.length);
+    let bmp = null, fallbackImg = null;
+    let sw, sh;
+    if (window.createImageBitmap) {
+      try {
+        bmp = await createImageBitmap(im.file, { imageOrientation: 'from-image' });
+        sw = bmp.width; sh = bmp.height;
+      } catch (e) { bmp = null; }
+    }
+    if (!bmp) {
+      fallbackImg = await new Promise((res, rej) => {
+        const el = new Image();
+        el.onload = () => res(el);
+        el.onerror = () => rej(new Error('无法解码图片：' + im.name));
+        el.src = im.url;
+      });
+      sw = fallbackImg.naturalWidth; sh = fallbackImg.naturalHeight;
+    }
+
+    let rot = im.rot % 360;
+    const effW = (rot === 90 || rot === 270) ? sh : sw;
+    const effH = (rot === 90 || rot === 270) ? sw : sh;
+    // Portrait A4 sheet: rotate landscape image 90 deg when auto or forced landscape
+    if ((orientMode === 'auto' && effW > effH * 1.08) || orientMode === '4') rot = (rot + 90) % 360;
+
+    const rw = (rot === 90 || rot === 270) ? sh : sw;
+    const rh = (rot === 90 || rot === 270) ? sw : sh;
+    const boxW = W - MARGIN * 2, boxH = H - MARGIN * 2;
+    let scale;
+    if (scaleMode === 'fill') scale = Math.max(boxW / rw, boxH / rh);
+    else if (scaleMode === 'none') scale = Math.min(1, boxW / rw, boxH / rh);
+    else scale = Math.min(boxW / rw, boxH / rh);
+
+    const c = document.createElement('canvas');
+    c.width = W; c.height = H;
+    const ctx = c.getContext('2d');
+    ctx.fillStyle = '#ffffff';
+    ctx.fillRect(0, 0, W, H);
+    ctx.save();
+    ctx.beginPath();
+    ctx.rect(MARGIN, MARGIN, boxW, boxH);
+    ctx.clip();
+    ctx.translate(W / 2, H / 2);
+    if (rot) ctx.rotate(rot * Math.PI / 180);
+    if ('filter' in ctx) ctx.filter = 'grayscale(1)';
+    const dw = sw * scale, dh = sh * scale;
+    ctx.drawImage(bmp || fallbackImg, -dw / 2, -dh / 2, dw, dh);
+    ctx.restore();
+    if (bmp && bmp.close) bmp.close();
+
+    const jpeg = await new Promise((res, rej) => c.toBlob((b) => b ? res(b) : rej(new Error('图片编码失败')), 'image/jpeg', 0.90));
+    const info = await jpegInfo(jpeg);
+    pages.push({ blob: jpeg, info, res: 300 });
+  }
+  return buildPdf(pages);
+}
+
+function setProgress(pct, indeterminate = false) {
+  const wrap = $('#pprogWrap'), bar = $('#pprogBar');
+  if (pct === null) { wrap.hidden = true; wrap.className = 'prog'; bar.style.width = '0%'; return; }
+  wrap.hidden = false;
+  wrap.className = 'prog' + (indeterminate ? ' indet' : '');
+  bar.style.width = indeterminate ? '40%' : Math.max(0, Math.min(100, pct)) + '%';
+}
+
+function addPrintHistory(name, summary, statusText, cls) {
+  $('#phistCard').hidden = false;
+  const row = document.createElement('div');
+  row.className = 'phist-item';
+  row.innerHTML = `<span class="phist-meta">${stamp().time}</span><span class="phist-name"></span><span class="phist-meta"></span><span class="${cls}"></span>`;
+  row.querySelector('.phist-name').textContent = name;
+  row.querySelectorAll('.phist-meta')[1].textContent = summary;
+  row.lastElementChild.textContent = statusText;
+  $('#phist').prepend(row);
+}
+
+async function cancelIppJob(jobId) {
+  if (!jobId) return;
+  try {
+    await ippPost(ippEncode(0x0008, [
+      { tag: 0x47, name: 'attributes-charset', value: 'utf-8' },
+      { tag: 0x48, name: 'attributes-natural-language', value: 'en' },
+      { tag: 0x45, name: 'printer-uri', value: printerUri() },
+      { tag: 0x21, name: 'job-id', value: jobId },
+      { tag: 0x42, name: 'requesting-user-name', value: 'web-print' },
+    ]));
+  } catch (e) { /* best effort */ }
+}
+
+async function getIppJob(jobId) {
+  return ippPost(ippEncode(0x0009, [
+    { tag: 0x47, name: 'attributes-charset', value: 'utf-8' },
+    { tag: 0x48, name: 'attributes-natural-language', value: 'en' },
+    { tag: 0x45, name: 'printer-uri', value: printerUri() },
+    { tag: 0x21, name: 'job-id', value: jobId },
+    { tag: 0x42, name: 'requesting-user-name', value: 'web-print' },
+  ]));
+}
+
+async function submitSinglePdfJob(name, pdfBlob, opts, ranges) {
+  const jobAttrs = [
+    { tag: 0x21, name: 'copies', value: opts.copies },
+    { tag: 0x44, name: 'sides', value: opts.sides },
+  ];
+  if (opts.tray === 'auto') {
+    jobAttrs.push({ tag: 0x44, name: 'media', value: printCaps.readyMedia || 'iso_a4_210x297mm' });
+  } else {
+    jobAttrs.push({
+      tag: 'col',
+      name: 'media-col',
+      members: [
+        { tag: 'col', name: 'media-size', members: [{ tag: 0x21, name: 'x-dimension', value: printCaps.readySize[0] }, { tag: 0x21, name: 'y-dimension', value: printCaps.readySize[1] }] },
+        { tag: 0x44, name: 'media-source', value: opts.tray },
+      ],
+    });
+  }
+  if (printCaps.scaling.includes(opts.scale)) {
+    jobAttrs.push({ tag: 0x44, name: 'print-scaling', value: opts.scale });
+  }
+  if (opts.orient !== 'auto' && !opts.isImagePdf) {
+    jobAttrs.push({ tag: 0x23, name: 'orientation-requested', value: parseInt(opts.orient, 10) });
+  }
+  if (ranges && ranges.length && printCaps.pageRanges) {
+    ranges.forEach((rg, idx) => jobAttrs.push({ tag: 0x33, name: idx ? '' : 'page-ranges', value: rg }));
+  }
+
+  setPMsg(`正在创建打印任务「${name}」…`);
+  setProgress(5, false);
+  const cleanName = name.slice(0, 120);
+  const cj = await ippPost(ippEncode(0x0005, [
+    { tag: 0x47, name: 'attributes-charset', value: 'utf-8' },
+    { tag: 0x48, name: 'attributes-natural-language', value: 'en' },
+    { tag: 0x45, name: 'printer-uri', value: printerUri() },
+    { tag: 0x42, name: 'requesting-user-name', value: 'web-print' },
+    { tag: 0x42, name: 'job-name', value: cleanName },
+  ], jobAttrs));
+  if (cj.status >= 0x0400) throw new Error(ippErrText(cj));
+  const jobId = cj.attrs['job-id'] && cj.attrs['job-id'][0];
+  if (!jobId) throw new Error('打印机未返回任务编号');
+  activeJobId = jobId;
+
+  if (printCancelled) { await cancelIppJob(jobId); throw Object.assign(new Error('已取消'), { aborted: true }); }
+
+  const sdHdr = ippEncode(0x0006, [
+    { tag: 0x47, name: 'attributes-charset', value: 'utf-8' },
+    { tag: 0x48, name: 'attributes-natural-language', value: 'en' },
+    { tag: 0x45, name: 'printer-uri', value: printerUri() },
+    { tag: 0x21, name: 'job-id', value: jobId },
+    { tag: 0x42, name: 'requesting-user-name', value: 'web-print' },
+    { tag: 0x42, name: 'document-name', value: cleanName },
+    { tag: 0x49, name: 'document-format', value: 'application/pdf' },
+    { tag: 0x22, name: 'last-document', value: true },
+  ]);
+  const payload = new Blob([sdHdr, pdfBlob], { type: 'application/ipp' });
+  const sd = await ippPost(payload, (loaded, total) => {
+    const pct = total > 0 ? Math.round((loaded / total) * 100) : 0;
+    setProgress(pct, false);
+    setPMsg(`正在发送「${name}」… ${pct}%（${fmtSize(loaded)} / ${fmtSize(total)}）`);
+  }, (xhr) => { activeXhr = xhr; });
+  activeXhr = null;
+  if (sd.status >= 0x0400) {
+    await cancelIppJob(jobId);
+    throw new Error(ippErrText(sd));
+  }
+
+  // Track job completion
+  setProgress(100, true);
+  setPMsg(`已送达打印机（任务 #${jobId}），等待出纸…`);
+  for (let i = 0; i < 180; i++) {
+    await sleep(1500);
+    if (printCancelled) {
+      await cancelIppJob(jobId);
+      throw Object.assign(new Error('已取消'), { aborted: true });
+    }
+    let stResp;
+    try { stResp = await getIppJob(jobId); } catch (e) { continue; }
+    if (stResp.status >= 0x0400) break;
+    const jst = stResp.attrs['job-state'] && stResp.attrs['job-state'][0];
+    const imp = stResp.attrs['job-impressions-completed'] && stResp.attrs['job-impressions-completed'][0];
+    if (jst === 9) {
+      activeJobId = null;
+      return { jobId, state: 9, impressions: imp || 0 };
+    }
+    if (jst === 7) {
+      activeJobId = null;
+      throw Object.assign(new Error('任务已被取消'), { aborted: true });
+    }
+    if (jst === 8) {
+      activeJobId = null;
+      const rsn = (stResp.attrs['job-state-reasons'] || []).join(', ');
+      throw new Error('打印机中止了任务' + (rsn ? `（${rsn}）` : ''));
+    }
+    const label = JOB_STATE[jst] || '处理中';
+    setPMsg(`「${name}」（任务 #${jobId}）：${label}${imp ? `（已印 ${imp} 面）` : ''}…`);
+    if (i % 3 === 2) pollPrinter(false);
+  }
+  activeJobId = null;
+  return { jobId, state: 5, impressions: 0, timedOut: true };
+}
+
+async function startPrint() {
+  if (printing) return;
+  const totalJobs = pdfQueue.length + (imgQueue.length ? 1 : 0);
+  if (!totalJobs) return;
+  const copies = Math.max(1, Math.min(99, parseInt($('#pcopies').value, 10) || 1));
+  $('#pcopies').value = copies;
+  if (copies > 10 && !confirm(`确认要打印 ${copies} 份吗？`)) return;
+
+  let ranges = null;
+  if (pdfQueue.length && printCaps.pageRanges) {
+    try { ranges = parsePageRanges($('#pranges').value); }
+    catch (e) { setPMsg(errText(e), 'err'); return; }
+  }
+
+  const opts = {
+    copies,
+    sides: $('#psides').value,
+    tray: $('#ptraySel').value,
+    scale: $('#pscale').value,
+    orient: $('#porient').value,
+  };
+  const summary = `${copies} 份 · ${SIDES_LABEL[opts.sides] || opts.sides}` + (ranges ? ` · 页码 ${$('#pranges').value.trim()}` : '');
+
+  printing = true;
+  printCancelled = false;
+  updatePrintUi();
+  renderPrintQueue();
+
+  let okCount = 0;
+  try {
+    // 1. Print PDFs in queue
+    while (pdfQueue.length && !printCancelled) {
+      const item = pdfQueue[0];
+      const res = await submitSinglePdfJob(item.name, item.blob, { ...opts, isImagePdf: false }, ranges);
+      pdfQueue.shift();
+      renderPrintQueue();
+      okCount++;
+      addPrintHistory(item.name, summary, res.timedOut ? '已发送（仍在打印）' : `已完成（#${res.jobId}）`, 'ok');
+    }
+
+    // 2. Pack and print image group (as one multi-page A4 PDF)
+    if (imgQueue.length && !printCancelled) {
+      const imgs = [...imgQueue];
+      const jobName = imgs.length === 1 ? imgs[0].name : `图片打印_${imgs.length}页.pdf`;
+      setProgress(10, true);
+      const pdfBlob = await imagesToA4Pdf(imgs, opts.scale, opts.orient, (k, n) => {
+        setPMsg(`正在排版图片（${k} / ${n}）…`);
+      });
+      if (printCancelled) throw Object.assign(new Error('已取消'), { aborted: true });
+      const res = await submitSinglePdfJob(jobName, pdfBlob, { ...opts, isImagePdf: true }, null);
+      imgQueue = [];
+      renderPrintQueue();
+      okCount++;
+      addPrintHistory(jobName, `${copies} 份 · ${SIDES_LABEL[opts.sides] || opts.sides} · ${imgs.length} 张图`, res.timedOut ? '已发送（仍在打印）' : `已完成（#${res.jobId}）`, 'ok');
+    }
+
+    setProgress(null);
+    setPMsg(okCount > 1 ? `全部 ${okCount} 个打印任务已完成。` : '打印完成。', 'ok');
+  } catch (e) {
+    setProgress(null);
+    if (e.aborted || printCancelled) {
+      setPMsg(okCount ? `已取消剩余任务（已完成 ${okCount} 个）。` : '打印已取消。', 'warn');
+      addPrintHistory('当前任务', summary, '已取消', 'warn');
+    } else {
+      setPMsg('打印失败：' + errText(e), 'err');
+      addPrintHistory('打印任务', summary, '失败：' + errText(e), 'err');
+    }
+  } finally {
+    activeXhr = null;
+    activeJobId = null;
+    printing = false;
+    updatePrintUi();
+    renderPrintQueue();
+    pollPrinter(false);
+  }
+}
+
+async function cancelPrint() {
+  printCancelled = true;
+  if (activeXhr) { try { activeXhr.abort(); } catch (e) { /* ignore */ } }
+  if (activeJobId) await cancelIppJob(activeJobId);
+}
+
+/* --------------------------------------------------------------- scan UI */
+
+async function loadCaps() {
+  try {
+    const r = await fetch('/eSCL/ScannerCapabilities', { cache: 'no-store' });
+    if (!r.ok) throw new Error('HTTP ' + r.status);
+    const doc = parseXml(await r.text());
+    const list = (section) => {
+      const s = doc.getElementsByTagNameNS('*', section)[0];
+      if (!s) return null;
+      const v = [...s.getElementsByTagNameNS('*', 'XResolution')].map((e) => +e.textContent).filter((n) => n > 0);
+      return v.length ? [...new Set(v)].sort((a, b) => a - b) : null;
+    };
+    resolutions = { platen: list('PlatenInputCaps') || FALLBACK_RES.platen, adf: list('AdfSimplexInputCaps') || FALLBACK_RES.adf };
+    const model = first(doc, 'MakeAndModel');
+    if (model) $('#model').textContent = model + ' · 通过路由器 USB 连接';
+    if (!doc.getElementsByTagNameNS('*', 'AdfDuplexInputCaps')[0]) $('#src option[value="adf-duplex"]').disabled = true;
+  } catch (e) { /* keep the fallback lists */ }
+  fillRes();
+}
+
+function fillRes() {
+  const key = $('#src').value === 'platen' ? 'platen' : 'adf';
+  const sel = $('#res'), prev = +sel.value || 300, list = resolutions[key];
+  sel.innerHTML = '';
+  for (const r of list) {
+    const o = document.createElement('option');
+    o.value = r;
+    o.textContent = r + ' dpi' + (r === 300 ? '（推荐）' : r >= 600 ? '（文件很大）' : '');
+    sel.append(o);
+  }
+  sel.value = list.includes(prev) ? prev : (list.filter((r) => r <= 300).pop() || list[0]);
+}
+
+async function readStatus() {
+  const r = await fetch('/eSCL/ScannerStatus', { cache: 'no-store' });
+  if (!r.ok) { const e = new Error('HTTP ' + r.status); e.status = r.status; throw e; }
+  return parseXml(await r.text());
+}
+
+async function pollStatus() {
+  try {
+    const doc = await readStatus();
+    const st = first(doc, 'State');
+    lastAdf = first(doc, 'AdfState');
+    const [label, cls] = STATE[st] || [st || '未知状态', ''];
+    showState(label, cls, lastAdf ? (ADF[lastAdf] || lastAdf) : '');
+  } catch (e) {
+    if (e.status) showState(e.status === 503 ? '打印机未连接，或暂时无法访问' : '读取状态失败（HTTP ' + e.status + '）', 'err', '');
+    else showState('无法连接扫描服务', 'err', '');
+  }
+}
+
+/* final state of one job as the printer reports it in ScannerStatus */
+async function jobInfo(job) {
+  try {
+    const doc = await readStatus();
+    lastAdf = first(doc, 'AdfState');
+    for (const j of doc.getElementsByTagNameNS('*', 'JobInfo')) {
+      const uri = first(j, 'JobUri');
+      if (!uri || new URL(uri, location.href).pathname !== job) continue;
+      return {
+        state: first(j, 'JobState'),
+        reasons: [...j.getElementsByTagNameNS('*', 'JobStateReason')].map((e) => e.textContent.trim()),
+        images: parseInt(first(j, 'ImagesCompleted'), 10) || 0,
+      };
+    }
+  } catch (e) { /* status not available */ }
+  return null;
+}
+
+function readForm() {
+  return { src: $('#src').value, color: $('#color').value, res: +$('#res').value, size: $('#size').value, fmt: $('#fmt').value };
+}
+
+function settingsXml(o) {
+  const [w, h] = SIZES[o.size];
+  const feeder = o.src !== 'platen';
+  return '<?xml version="1.0" encoding="UTF-8"?>\n' +
+    '<scan:ScanSettings xmlns:scan="http://schemas.hp.com/imaging/escl/2011/05/03" xmlns:pwg="http://www.pwg.org/schemas/2010/12/sm">' +
+    '<pwg:Version>2.0</pwg:Version>' +
+    '<pwg:ScanRegions><pwg:ScanRegion>' +
+    `<pwg:Height>${h}</pwg:Height><pwg:ContentRegionUnits>escl:ThreeHundredthsOfInches</pwg:ContentRegionUnits>` +
+    `<pwg:Width>${w}</pwg:Width><pwg:XOffset>0</pwg:XOffset><pwg:YOffset>0</pwg:YOffset>` +
+    '</pwg:ScanRegion></pwg:ScanRegions>' +
+    '<pwg:DocumentFormat>image/jpeg</pwg:DocumentFormat>' +
+    `<pwg:InputSource>${feeder ? 'Feeder' : 'Platen'}</pwg:InputSource>` +
+    `<scan:ColorMode>${o.color}</scan:ColorMode>` +
+    `<scan:XResolution>${o.res}</scan:XResolution><scan:YResolution>${o.res}</scan:YResolution>` +
+    (feeder ? `<scan:Duplex>${o.src === 'adf-duplex'}</scan:Duplex>` : '') +
+    '</scan:ScanSettings>';
+}
+
+function stamp() {
+  const d = new Date();
+  const time = `${pad(d.getHours())}:${pad(d.getMinutes())}:${pad(d.getSeconds())}`;
+  return { tag: `${d.getFullYear()}${pad(d.getMonth() + 1)}${pad(d.getDate())}-${time.replace(/:/g, '')}`, time };
+}
+
 function newBatch(pdf, tag, time) {
   const el = document.createElement('div');
   el.className = 'batch';
@@ -357,11 +1299,10 @@ function newBatch(pdf, tag, time) {
 
 const pagesOf = (b) => b.items.filter((it) => it.kind === 'page');
 
-/* small preview so dozens of full-size pages are not kept decoded in memory */
 async function makeThumb(blob) {
   if (!window.createImageBitmap) return null;
   try {
-    const bmp = await createImageBitmap(blob, { resizeWidth: 240, resizeQuality: 'medium' });
+    const bmp = await createImageBitmap(blob, { resizeWidth: 240, resizeQuality: 'medium', imageOrientation: 'from-image' });
     const c = document.createElement('canvas');
     c.width = 240;
     c.height = Math.max(1, Math.round(bmp.height * 240 / bmp.width));
@@ -452,27 +1393,33 @@ function removeItem(b, item) {
   updateButtons();
 }
 
-/* page count and PDF link of a batch; called whenever its pages change while idle */
 function refreshBatch(b) {
   const pages = pagesOf(b);
   b.stat.textContent = pages.length ? `共 ${pages.length} 页` : '没有页面';
   b.links.textContent = '';
   if (b.pdfUrl) { URL.revokeObjectURL(b.pdfUrl); b.pdfUrl = null; }
-  if (!b.pdf) return;
   const usable = pages.filter((p) => p.info);
   if (!usable.length) return;
-  const blob = buildPdf(usable);
-  b.pdfUrl = URL.createObjectURL(blob);
-  const open = document.createElement('a');
-  open.href = b.pdfUrl;
-  open.target = '_blank';
-  open.textContent = '打开 PDF';
-  const dl = document.createElement('a');
-  dl.className = 'dl';
-  dl.href = b.pdfUrl;
-  dl.download = `scan_${b.tag}.pdf`;
-  dl.textContent = `下载 PDF（${usable.length} 页，${fmtSize(blob.size)}）`;
-  b.links.append(open, dl);
+  if (b.pdf) {
+    const blob = buildPdf(usable);
+    b.pdfUrl = URL.createObjectURL(blob);
+    const open = document.createElement('a');
+    open.href = b.pdfUrl;
+    open.target = '_blank';
+    open.textContent = '打开 PDF';
+    const dl = document.createElement('a');
+    dl.className = 'dl';
+    dl.href = b.pdfUrl;
+    dl.download = `scan_${b.tag}.pdf`;
+    dl.textContent = `下载 PDF（${usable.length} 页，${fmtSize(blob.size)}）`;
+    b.links.append(open, dl);
+  }
+  const prt = document.createElement('button');
+  prt.className = 'small';
+  prt.type = 'button';
+  prt.textContent = '打印这份';
+  prt.addEventListener('click', () => sendScanBatchToPrint(b));
+  b.links.append(prt);
 }
 
 function updateButtons() {
@@ -502,7 +1449,6 @@ function mergeAll() {
   a.remove();
 }
 
-/* Read a response body, reporting progress; rejects if the connection breaks. */
 async function readBody(resp, onProgress) {
   const type = resp.headers.get('Content-Type') || 'image/jpeg';
   if (!resp.body || !resp.body.getReader) return resp.blob();
@@ -531,7 +1477,6 @@ function abortReason(info) {
   return ['任务被打印机中止了' + (reasons.length ? `（${reasons.join(', ')}）。` : '（可能卡纸、搓纸失败，或在打印机面板上取消了）。'), '中止'];
 }
 
-/* {text, cls, short} describing how one run ended */
 function outcome(r) {
   const n = r.pages.length;
   const keep = n ? `本次收到的 ${n} 页已保留。` : '';
@@ -553,8 +1498,6 @@ function outcome(r) {
   return { text: done, cls: 'ok', short: '完成' };
 }
 
-/* ------------------------------------------------------------------ scan */
-
 function setScanning(on) {
   scanning = on;
   $('#go').disabled = on;
@@ -563,7 +1506,6 @@ function setScanning(on) {
   updateButtons();
 }
 
-/* append: add the pages to the latest batch ("继续扫描") instead of starting a new one */
 async function scan(append) {
   if (scanning || (append && !batches.length)) return;
   const o = readForm();
@@ -630,8 +1572,8 @@ async function scan(append) {
         updateButtons();
         continue;
       }
-      if (d.status === 404 || d.status === 410) { r.endStatus = d.status; break; }  // no more pages
-      if (d.status === 503) {                                                       // page not ready yet
+      if (d.status === 404 || d.status === 410) { r.endStatus = d.status; break; }
+      if (d.status === 503) {
         if (++waits > 180) throw new Error('等待扫描结果超时（3 分钟没有新的页面）。');
         await sleep(1000);
         continue;
@@ -673,6 +1615,64 @@ async function cancelScan() {
   if (job) { try { await fetch(job, { method: 'DELETE' }); } catch (e) { /* ignore */ } }
 }
 
+/* ---------------------------------------------------------------- events */
+
+$('#tabPrint').addEventListener('click', () => switchTab('print'));
+$('#tabScan').addEventListener('click', () => switchTab('scan'));
+addEventListener('hashchange', () => {
+  if (location.hash === '#scan') switchTab('scan', false);
+  else if (location.hash === '#print') switchTab('print', false);
+});
+
+const dz = $('#dropzone'), fi = $('#fileInput');
+dz.addEventListener('click', () => { if (!printing) fi.click(); });
+dz.addEventListener('keydown', (e) => { if (!printing && (e.key === 'Enter' || e.key === ' ')) { e.preventDefault(); fi.click(); } });
+fi.addEventListener('change', () => { if (fi.files.length) addPrintFiles(fi.files); fi.value = ''; });
+
+let dragDepth = 0;
+const hasFiles = (e) => e.dataTransfer && [...e.dataTransfer.types].includes('Files');
+addEventListener('dragenter', (e) => {
+  if (!hasFiles(e) || printing) return;
+  e.preventDefault();
+  dragDepth++;
+  $('#dropOverlay').hidden = false;
+  dz.classList.add('over');
+});
+addEventListener('dragover', (e) => { if (hasFiles(e)) e.preventDefault(); });
+addEventListener('dragleave', (e) => {
+  if (!hasFiles(e)) return;
+  if (--dragDepth <= 0) { dragDepth = 0; $('#dropOverlay').hidden = true; dz.classList.remove('over'); }
+});
+addEventListener('drop', (e) => {
+  if (!hasFiles(e)) return;
+  e.preventDefault();
+  dragDepth = 0;
+  $('#dropOverlay').hidden = true;
+  dz.classList.remove('over');
+  if (printing) return;
+  switchTab('print');
+  if (e.dataTransfer.files.length) addPrintFiles(e.dataTransfer.files);
+});
+addEventListener('paste', (e) => {
+  if (printing || !e.clipboardData || !e.clipboardData.files || !e.clipboardData.files.length) return;
+  switchTab('print');
+  addPrintFiles(e.clipboardData.files);
+});
+
+$('#pgo').addEventListener('click', startPrint);
+$('#pcancel').addEventListener('click', cancelPrint);
+$('#pclear').addEventListener('click', () => {
+  if (printing) return;
+  for (const u of printUrls) URL.revokeObjectURL(u);
+  printUrls = [];
+  pdfQueue = [];
+  imgQueue = [];
+  showFileWarn([]);
+  setPMsg('');
+  renderPrintQueue();
+  updatePrintUi();
+});
+
 $('#src').addEventListener('change', fillRes);
 $('#go').addEventListener('click', () => scan(false));
 $('#more').addEventListener('click', () => scan(true));
@@ -683,19 +1683,26 @@ $('#dlall').addEventListener('click', () => {
 });
 $('#clear').addEventListener('click', () => {
   if (scanning) return;
-  for (const u of objectUrls) URL.revokeObjectURL(u);
+  for (const u of scanUrls) URL.revokeObjectURL(u);
   for (const b of batches) if (b.pdfUrl) URL.revokeObjectURL(b.pdfUrl);
-  objectUrls = [];
+  scanUrls = [];
   batches = [];
   $('#results').innerHTML = '';
   $('#resultsCard').hidden = true;
   updateButtons();
 });
-addEventListener('beforeunload', (e) => { if (scanning) { e.preventDefault(); e.returnValue = ''; } });
+addEventListener('beforeunload', (e) => { if (scanning || printing) { e.preventDefault(); e.returnValue = ''; } });
 
+switchTab(location.hash === '#scan' ? 'scan' : 'print', false);
+pollPrinter(true);
 loadCaps();
 pollStatus();
-setInterval(() => { if (!scanning && !document.hidden) pollStatus(); }, 4000);
+setInterval(() => {
+  if (!document.hidden) {
+    if (!scanning) pollStatus();
+    if (!printing) pollPrinter(false);
+  }
+}, 5000);
 </script>
 </body>
 </html>

@@ -1,5 +1,6 @@
 #!/bin/sh /etc/rc.common
-# escl-usb-bridge: share the HP printer's built-in eSCL scanner (USB) on the LAN
+# escl-usb-bridge: share the HP printer's built-in eSCL scanner and IPP print
+# service (USB IPP-over-USB channels) on the LAN
 
 START=96
 STOP=10
@@ -7,28 +8,29 @@ USE_PROCD=1
 
 PROG=/usr/sbin/escl-usb-bridge
 WEBDIR=/usr/share/escl-usb-bridge
-AVAHI_SVC=/etc/avahi/services/escl-usb-scanner.service
+AVAHI_SCAN_SVC=/etc/avahi/services/escl-usb-scanner.service
+AVAHI_IPP_SVC=/etc/avahi/services/escl-usb-printer.service
 
 avahi_reload() {
 	[ -x /usr/sbin/avahi-daemon ] && /usr/sbin/avahi-daemon -r >/dev/null 2>&1
 	return 0
 }
 
-remove_avahi_service() {
-	[ -f "$AVAHI_SVC" ] || return 0
-	rm -f "$AVAHI_SVC"
+remove_avahi_file() {
+	[ -f "$1" ] || return 0
+	rm -f "$1"
 	avahi_reload
 }
 
 # Publish the scanner via mDNS (_uscan._tcp) so computers can discover it.
 # The file is only rewritten when its content changes (it lives on flash).
-write_avahi_service() {
+write_avahi_scan_service() {
 	local name="$1" port="$2" addr="$3" model="$4" uuid="$5"
 	local tmp="/var/run/escl-usb-scanner.service.$$" txt
 
-	mkdir -p "${AVAHI_SVC%/*}"
+	mkdir -p "${AVAHI_SCAN_SVC%/*}"
 	{
-		echo '<?xml version="1.0" standalone="no"?>'
+		echo '<?xml version="1.0" encoding="UTF-8" standalone="no"?>'
 		echo '<!DOCTYPE service-group SYSTEM "avahi-service.dtd">'
 		echo '<service-group>'
 		echo "  <name>$name</name>"
@@ -44,51 +46,109 @@ write_avahi_service() {
 		echo '</service-group>'
 	} > "$tmp"
 
-	if ! cmp -s "$tmp" "$AVAHI_SVC"; then
-		cat "$tmp" > "$AVAHI_SVC"
+	if ! cmp -s "$tmp" "$AVAHI_SCAN_SVC"; then
+		cat "$tmp" > "$AVAHI_SCAN_SVC"
+		avahi_reload
+	fi
+	rm -f "$tmp"
+}
+
+# Publish the printer via mDNS (_ipp._tcp + _universal._sub._ipp._tcp) for
+# Apple AirPrint, Android Default Print Service / Mopria, macOS and Windows.
+write_avahi_ipp_service() {
+	local name="$1" ipp_port="$2" web_port="$3" addr="$4" model="$5" uuid="$6"
+	local tmp="/var/run/escl-usb-printer.service.$$" txt
+
+	mkdir -p "${AVAHI_IPP_SVC%/*}"
+	{
+		echo '<?xml version="1.0" encoding="UTF-8" standalone="no"?>'
+		echo '<!DOCTYPE service-group SYSTEM "avahi-service.dtd">'
+		echo '<service-group>'
+		echo "  <name>$name</name>"
+		echo '  <service>'
+		echo '    <type>_ipp._tcp</type>'
+		echo '    <subtype>_universal._sub._ipp._tcp</subtype>'
+		echo '    <subtype>_print._sub._ipp._tcp</subtype>'
+		echo "    <port>$ipp_port</port>"
+		for txt in txtvers=1 qtotal=1 rp=ipp/print "ty=$model" "product=($model)" \
+			priority=50 ${uuid:+"UUID=$uuid"} \
+			"pdl=application/pdf,image/urf,application/PCLm,image/jpeg" \
+			"URF=V1.4,CP99,W8,OB10,PQ3-4-5,DM1,IS1,MT1-2-3-5,RS600" \
+			Transparent=T Binary=T TBCP=F Color=F Duplex=T Copies=T Collate=T \
+			Punch=F Bind=F Sort=F Staple=F Scan=T Fax=F PaperMax=legal-A4 air=none \
+			usb_MFG=HP "usb_MDL=$model" kind=document,envelope,photo "note=OpenWrt USB" \
+			"adminurl=http://$addr:$web_port/"; do
+			echo "    <txt-record>$txt</txt-record>"
+		done
+		echo '  </service>'
+		echo '</service-group>'
+	} > "$tmp"
+
+	if ! cmp -s "$tmp" "$AVAHI_IPP_SVC"; then
+		cat "$tmp" > "$AVAHI_IPP_SVC"
 		avahi_reload
 	fi
 	rm -f "$tmp"
 }
 
 start_service() {
-	local enabled iface port name model uuid usb_id debug addr
+	local enabled iface port ipp_port name model uuid usb_id ipp_enabled ipp_mdns print_name debug addr dev adv_port
 
 	config_load escl-usb-bridge
 	config_get_bool enabled main enabled 1
 	if [ "$enabled" -ne 1 ]; then
-		remove_avahi_service
+		remove_avahi_file "$AVAHI_SCAN_SVC"
+		remove_avahi_file "$AVAHI_IPP_SVC"
 		return 0
 	fi
 	config_get iface main interface lan
 	config_get port main port 8090
+	config_get ipp_port main ipp_port 631
 	config_get name main name "HP M427fdw Scanner (USB)"
 	config_get model main model "HP LaserJet MFP M427fdw"
 	config_get uuid main uuid ""
 	config_get usb_id main usb_id ""
+	config_get_bool ipp_enabled main ipp_enabled 1
+	config_get_bool ipp_mdns main ipp_mdns 1
+	config_get print_name main print_name "HP M427fdw Printer (AirPrint)"
 	config_get_bool debug main debug 0
 
 	. /lib/functions/network.sh
 	network_get_ipaddr addr "$iface"
+	network_get_device dev "$iface"
 	if [ -z "$addr" ]; then
 		logger -t escl-usb-bridge "interface '$iface' has no IPv4 address yet; will start when it comes up"
 		return 0
 	fi
 
 	procd_open_instance
-	procd_set_param command "$PROG" -l "$addr" -p "$port" -w "$WEBDIR"
+	procd_set_param command "$PROG" -l "$addr" -p "$port" -I "$ipp_port" -w "$WEBDIR"
+	[ -n "$dev" ] && procd_append_param command -6 "$dev"
 	[ -n "$usb_id" ] && procd_append_param command -u "$usb_id"
+	[ "$ipp_enabled" -ne 1 ] && procd_append_param command -N
+	if [ "$ipp_enabled" -eq 1 ] && [ "$ipp_mdns" -eq 1 ]; then
+		procd_append_param command -M "$print_name" -m "$model"
+		[ -n "$uuid" ] && procd_append_param command -U "$uuid"
+	fi
 	[ "$debug" -eq 1 ] && procd_append_param command -d
 	procd_set_param respawn 3600 5 0
 	procd_set_param stdout 1
 	procd_set_param stderr 1
 	procd_close_instance
 
-	write_avahi_service "$name" "$port" "$addr" "$model" "$uuid"
+	write_avahi_scan_service "$name" "$port" "$addr" "$model" "$uuid"
+	adv_port="$ipp_port"
+	[ -z "$adv_port" ] || [ "$adv_port" -eq 0 ] && adv_port="$port"
+	if [ "$ipp_enabled" -eq 1 ] && [ "$ipp_mdns" -eq 1 ]; then
+		write_avahi_ipp_service "$print_name" "$adv_port" "$port" "$addr" "$model" "$uuid"
+	else
+		remove_avahi_file "$AVAHI_IPP_SVC"
+	fi
 }
 
 stop_service() {
-	remove_avahi_service
+	remove_avahi_file "$AVAHI_SCAN_SVC"
+	remove_avahi_file "$AVAHI_IPP_SVC"
 }
 
 service_triggers() {

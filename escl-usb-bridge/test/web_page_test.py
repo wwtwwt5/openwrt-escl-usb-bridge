@@ -1,12 +1,15 @@
-"""Offline test of files/www/index.html in a real browser against a mock eSCL server.
+"""Offline test of files/www/index.html in a real browser against a mock eSCL + IPP server.
 
-The mock serves the page plus /eSCL/* with scripted NextDocument answers (real
-TCP, so a transfer can be cut off mid-body), then Playwright drives Edge
-through each scenario and pypdf checks the PDF the page assembled.
+The mock serves the page, /eSCL/* with scripted NextDocument answers (real TCP,
+so a transfer can be cut off mid-body), and /ipp/print with a minimal IPP 2.0
+handler, then Playwright drives Edge through each scenario and pypdf checks
+both assembled scan PDFs and uploaded print PDFs.
 
 usage: uv run escl-usb-bridge/test/web_page_test.py [--headed]
 """
 
+import io
+import struct
 import sys
 import threading
 import time
@@ -23,13 +26,13 @@ JOB = "/eSCL/ScanJobs/1001"
 
 
 def make_fixtures():
-    """Synthetic A4 pages, so no real scanned documents are needed:
-    3 color pages at 300 dpi and 2 grayscale pages at 200 dpi (JFIF density set)."""
+    """Synthetic A4 fixtures so tests run completely offline without real scans:
+    3 color JPEGs at 300 dpi, 2 grayscale JPEGs at 200 dpi, and a 2-page A4 PDF."""
     from PIL import Image, ImageDraw, ImageFont
 
     FIXTURES.mkdir(parents=True, exist_ok=True)
 
-    def page(path, mode, dpi, n, band):
+    def make_page(mode, dpi, n, band):
         w, h = round(8.27 * dpi), round(11.69 * dpi)
         img = Image.new("RGB", (w, h), "white")
         d = ImageDraw.Draw(img)
@@ -37,16 +40,23 @@ def make_fixtures():
             d.line([(dpi // 2, y), (w - dpi // 2, y)], fill=(190, 190, 190), width=2)
         d.rectangle([dpi // 2, dpi // 2, w - dpi // 2, dpi + dpi // 2], fill=band)
         d.text((dpi, 2 * dpi), f"TEST PAGE {n}", fill="black", font=ImageFont.load_default(size=dpi // 2))
-        img.convert(mode).save(path, "JPEG", quality=85, dpi=(dpi, dpi))
+        return img.convert(mode)
+
+    def save_jpg(path, mode, dpi, n, band):
+        make_page(mode, dpi, n, band).save(path, "JPEG", quality=85, dpi=(dpi, dpi))
         return path
 
     bands = [(210, 40, 40), (40, 150, 60), (40, 80, 210)]
-    color = [page(FIXTURES / f"color-{i}.jpg", "RGB", 300, i, bands[i - 1]) for i in (1, 2, 3)]
-    gray = [page(FIXTURES / f"gray-{i}.jpg", "L", 200, i, (90, 90, 90)) for i in (1, 2)]
-    return color, gray
+    color = [save_jpg(FIXTURES / f"color-{i}.jpg", "RGB", 300, i, bands[i - 1]) for i in (1, 2, 3)]
+    gray = [save_jpg(FIXTURES / f"gray-{i}.jpg", "L", 200, i, (90, 90, 90)) for i in (1, 2)]
+    test_pdf = FIXTURES / "sample-2page.pdf"
+    p1 = make_page("RGB", 100, 1, bands[0])
+    p2 = make_page("RGB", 100, 2, bands[1])
+    p1.save(test_pdf, "PDF", save_all=True, append_images=[p2], resolution=100.0)
+    return color, gray, test_pdf
 
 
-COLOR, GRAY = make_fixtures()
+COLOR, GRAY, TEST_PDF = make_fixtures()
 
 NS = ('xmlns:scan="http://schemas.hp.com/imaging/escl/2011/05/03" '
       'xmlns:pwg="http://www.pwg.org/schemas/2010/12/sm"')
@@ -61,6 +71,175 @@ class Mock:
     job_created = False
     deletes = 0
     hits: list = []
+
+    # IPP mock state
+    ipp_next_job = 101
+    ipp_jobs: dict = {}       # job_id -> {attrs, doc, polls, state, cancelled}
+    ipp_hold_processing = False
+    ipp_cancels: list = []
+
+
+def ipp_parse(data: bytes):
+    """Minimal IPP 2.0 request decoder returning (op_id, req_id, op_attrs, job_attrs, payload)."""
+    _, _, op_id, req_id = struct.unpack(">BBHI", data[:8])
+    i = 8
+    cur_group = None
+    op_attrs, job_attrs = {}, {}
+    cur_name = None
+    col_stack = []
+    pending_member = None
+    while i < len(data):
+        tag = data[i]
+        i += 1
+        if tag == 0x03:
+            break
+        if tag < 0x10:
+            cur_group = op_attrs if tag == 1 else job_attrs
+            cur_name = None
+            continue
+        nl = struct.unpack(">H", data[i:i + 2])[0]
+        i += 2
+        name = data[i:i + nl].decode("utf-8", "replace")
+        i += nl
+        vl = struct.unpack(">H", data[i:i + 2])[0]
+        i += 2
+        raw = data[i:i + vl]
+        i += vl
+        if tag == 0x34:
+            obj = {}
+            if col_stack:
+                col_stack[-1][pending_member or name or "_"] = obj
+                pending_member = None
+            else:
+                k = name or cur_name
+                cur_name = k
+                cur_group.setdefault(k, []).append(obj)
+            col_stack.append(obj)
+            continue
+        if tag == 0x37:
+            col_stack.pop()
+            continue
+        if tag == 0x4A:
+            pending_member = raw.decode("utf-8", "replace")
+            continue
+        if tag in (0x21, 0x23) and len(raw) == 4:
+            val = struct.unpack(">i", raw)[0]
+        elif tag == 0x22 and len(raw) >= 1:
+            val = bool(raw[0])
+        elif tag == 0x33 and len(raw) == 8:
+            val = list(struct.unpack(">ii", raw))
+        else:
+            val = raw.decode("utf-8", "replace")
+        if col_stack:
+            col_stack[-1][pending_member or "_"] = val
+            pending_member = None
+        else:
+            k = name or cur_name
+            cur_name = k
+            cur_group.setdefault(k, []).append(val)
+    return op_id, req_id, op_attrs, job_attrs, data[i:]
+
+
+def ipp_attr(tag, name: str, val) -> bytes:
+    nb = name.encode("utf-8")
+    if tag == "col":
+        out = bytearray([0x34]) + struct.pack(">H", len(nb)) + nb + struct.pack(">H", 0)
+        for mt, mn, mv in val:
+            mnb = mn.encode("utf-8")
+            out += bytes([0x4A]) + struct.pack(">HH", 0, len(mnb)) + mnb + ipp_attr(mt, "", mv)
+        return bytes(out) + bytes([0x37, 0, 0, 0, 0])
+    if tag in (0x21, 0x23):
+        vb = struct.pack(">i", val)
+    elif tag == 0x22:
+        vb = bytes([1 if val else 0])
+    elif tag == 0x33:
+        vb = struct.pack(">ii", val[0], val[1])
+    else:
+        vb = str(val).encode("utf-8")
+    return bytes([tag]) + struct.pack(">H", len(nb)) + nb + struct.pack(">H", len(vb)) + vb
+
+
+def ipp_resp(status: int, req_id: int, group_tag: int | None = None, attrs: list = ()):
+    out = bytearray(struct.pack(">BBHI", 2, 0, status, req_id))
+    out.append(0x01)
+    out += ipp_attr(0x47, "attributes-charset", "utf-8")
+    out += ipp_attr(0x48, "attributes-natural-language", "en")
+    if group_tag is not None and attrs:
+        out.append(group_tag)
+        for t, n, v in attrs:
+            out += ipp_attr(t, n, v)
+    out.append(0x03)
+    return bytes(out)
+
+
+def handle_ipp(body: bytes) -> bytes:
+    op_id, req_id, op_attrs, job_attrs, payload = ipp_parse(body)
+    if op_id == 0x000B:  # Get-Printer-Attributes
+        return ipp_resp(0, req_id, 0x04, [
+            (0x41, "printer-make-and-model", "HP LaserJet MFP M427fdw (mock)"),
+            (0x23, "printer-state", 3),
+            (0x44, "printer-state-reasons", "wifi-not-configured-report"),
+            (0x44, "media-ready", "iso_a4_210x297mm"),
+            ("col", "media-col-ready", [
+                ("col", "media-size", [(0x21, "x-dimension", 21000), (0x21, "y-dimension", 29700)]),
+                (0x44, "media-source", "tray-2"),
+            ]),
+            (0x21, "marker-levels", 29),
+            (0x21, "queued-job-count", 0),
+            (0x21, "pdf-size-constraints", 75000000),
+            (0x22, "page-ranges-supported", True),
+            (0x33, "copies-supported", (1, 99)),
+            (0x44, "sides-supported", "one-sided"),
+            (0x44, "", "two-sided-long-edge"),
+            (0x44, "", "two-sided-short-edge"),
+            (0x44, "print-scaling-supported", "auto"),
+            (0x44, "", "fit"),
+            (0x44, "", "fill"),
+            (0x44, "", "none"),
+            (0x49, "document-format-supported", "application/pdf"),
+            (0x49, "", "image/jpeg"),
+        ])
+    if op_id == 0x0005:  # Create-Job
+        jid = Mock.ipp_next_job
+        Mock.ipp_next_job += 1
+        Mock.ipp_jobs[jid] = {"op": op_attrs, "job": job_attrs, "doc": b"", "polls": 0, "state": 3}
+        return ipp_resp(0, req_id, 0x02, [
+            (0x21, "job-id", jid),
+            (0x45, "job-uri", f"ipp://127.0.0.1/ipp/print/{jid}"),
+            (0x23, "job-state", 3),
+            (0x44, "job-state-reasons", "none"),
+        ])
+    if op_id == 0x0006:  # Send-Document
+        jid = op_attrs["job-id"][0]
+        j = Mock.ipp_jobs[jid]
+        j["doc"] = payload
+        j["doc_format"] = op_attrs.get("document-format", [""])[0]
+        j["state"] = 5
+        return ipp_resp(0, req_id, 0x02, [
+            (0x21, "job-id", jid),
+            (0x23, "job-state", 5),
+            (0x44, "job-state-reasons", "none"),
+        ])
+    if op_id == 0x0009:  # Get-Job-Attributes
+        jid = op_attrs["job-id"][0]
+        j = Mock.ipp_jobs[jid]
+        j["polls"] += 1
+        if j["state"] == 5 and not Mock.ipp_hold_processing and j["polls"] >= 2:
+            j["state"] = 9
+        rsn = "job-completed-successfully" if j["state"] == 9 else "job-canceled-by-user" if j["state"] == 7 else "none"
+        return ipp_resp(0, req_id, 0x02, [
+            (0x21, "job-id", jid),
+            (0x23, "job-state", j["state"]),
+            (0x44, "job-state-reasons", rsn),
+            (0x21, "job-impressions-completed", 2 if j["state"] == 9 else 0),
+        ])
+    if op_id == 0x0008:  # Cancel-Job
+        jid = op_attrs["job-id"][0]
+        Mock.ipp_cancels.append(jid)
+        if jid in Mock.ipp_jobs:
+            Mock.ipp_jobs[jid]["state"] = 7
+        return ipp_resp(0, req_id)
+    return ipp_resp(0x0501, req_id)
 
 
 def status_xml():
@@ -146,7 +325,10 @@ class Handler(BaseHTTPRequestHandler):
 
     def do_POST(self):
         n = int(self.headers.get("Content-Length", 0))
-        body = self.rfile.read(n).decode()
+        raw = self.rfile.read(n)
+        if self.path == "/ipp/print":
+            return self.send(200, handle_ipp(raw), "application/ipp")
+        body = raw.decode()
         assert "<pwg:DocumentFormat>image/jpeg</pwg:DocumentFormat>" in body, body
         Mock.job_created = True
         self.send(201, extra={"Location": "http://localhost" + JOB})
@@ -164,12 +346,24 @@ def setup(steps, state="Completed", reasons=("JobCompletedSuccessfully",), image
     Mock.adf, Mock.job_created, Mock.deletes, Mock.hits = adf, False, 0, []
 
 
+def reset_ipp(hold=False):
+    Mock.ipp_jobs = {}
+    Mock.ipp_cancels = []
+    Mock.ipp_hold_processing = hold
+
+
+def open_fresh(page, url):
+    """Force a real full reload even when only the URL hash changes."""
+    page.goto("about:blank")
+    page.goto(url)
+
+
 def run_scan(page, base, src="adf", color="RGB24", fmt="application/pdf", cancel_after=None, cont=False, res="300",
              reload=True):
     """cont=True: press 继续扫描 on the loaded page; reload=False: new scan keeping earlier results."""
     if not cont:
         if reload:
-            page.goto(base)
+            open_fresh(page, base + "#scan")
             page.wait_for_function("document.querySelector('#res').options.length > 0")
         page.select_option("#fmt", fmt)
     page.select_option("#src", src)
@@ -358,8 +552,109 @@ def main():
             assert links.count() == 3 and links.nth(2).get_attribute("download").endswith("_p3.jpg")
             assert page.locator(".batch .blinks a").count() == 0
 
+        def default_tab_is_print():
+            reset_ipp()
+            open_fresh(page, base)
+            page.wait_for_function("document.querySelector('#pstate').textContent.includes('空闲')")
+            assert page.locator("#printPanel").is_visible()
+            assert not page.locator("#scanPanel").is_visible()
+            tray = page.locator("#ptray").inner_text()
+            assert "纸盒 2：A4" in tray and "碳粉 29%" in tray, tray
+
+        def print_pdf_duplex_ranges():
+            reset_ipp()
+            open_fresh(page, base)
+            page.wait_for_function("document.querySelector('#pstate').textContent.includes('空闲')")
+            page.set_input_files("#fileInput", str(TEST_PDF))
+            page.wait_for_selector("#pqueue .pfile")
+            page.fill("#pcopies", "2")
+            page.select_option("#psides", "two-sided-long-edge")
+            page.fill("#pranges", "1-1")
+            page.screenshot(path=outdir / "ui-print-pdf.png", full_page=True)
+            page.click("#pgo")
+            page.wait_for_function("document.querySelector('#pmsg').className === 'ok'", timeout=15000)
+            assert page.locator("#pmsg").inner_text() == "打印完成。"
+            assert len(Mock.ipp_jobs) == 1
+            j = next(iter(Mock.ipp_jobs.values()))
+            assert j["job"]["copies"] == [2], j["job"]
+            assert j["job"]["sides"] == ["two-sided-long-edge"], j["job"]
+            assert j["job"]["media"] == ["iso_a4_210x297mm"], j["job"]
+            assert j["job"]["print-scaling"] == ["fit"], j["job"]
+            assert j["job"]["page-ranges"] == [[1, 1]], j["job"]
+            assert j["doc_format"] == "application/pdf"
+            assert j["doc"] == TEST_PDF.read_bytes()
+            assert "已完成" in page.locator("#phist").inner_text()
+
+        def print_images_to_a4_pdf():
+            reset_ipp()
+            open_fresh(page, base)
+            page.wait_for_function("document.querySelector('#pstate').textContent.includes('空闲')")
+            page.set_input_files("#fileInput", [str(COLOR[0]), str(COLOR[1])])
+            page.wait_for_selector("#pqueue .pimg")
+            assert page.locator("#pqueue .pimg").count() == 2
+            # Rotate first image 90 deg and move second image before first
+            page.locator("#pqueue .pimg").nth(0).locator("button", has_text="↻").click()
+            page.locator("#pqueue .pimg").nth(1).locator("button", has_text="←").click()
+            page.select_option("#psides", "two-sided-long-edge")
+            page.screenshot(path=outdir / "ui-print-imgs.png", full_page=True)
+            page.click("#pgo")
+            page.wait_for_function("document.querySelector('#pmsg').className === 'ok'", timeout=20000)
+            assert len(Mock.ipp_jobs) == 1
+            j = next(iter(Mock.ipp_jobs.values()))
+            assert j["job"]["sides"] == ["two-sided-long-edge"]
+            assert j["doc_format"] == "application/pdf"
+            r = PdfReader(io.BytesIO(j["doc"]))
+            assert len(r.pages) == 2, len(r.pages)
+            w, h = float(r.pages[0].mediabox.width), float(r.pages[0].mediabox.height)
+            assert abs(w - 595.2) < 1.0 and abs(h - 841.92) < 1.0, (w, h)
+
+        def reject_office_and_invalid():
+            reset_ipp()
+            open_fresh(page, base)
+            page.wait_for_function("document.querySelector('#pstate').textContent.includes('空闲')")
+            page.set_input_files("#fileInput", [
+                {"name": "report.docx", "mimeType": "application/vnd.openxmlformats-officedocument.wordprocessingml.document", "buffer": b"PK\x03\x04fake"},
+                {"name": "broken.pdf", "mimeType": "application/pdf", "buffer": b"not a pdf"},
+            ])
+            warn = page.locator("#pfileWarn").inner_text()
+            assert "另存为 PDF" in warn and "打印机驱动" in warn and "不是有效的 PDF" in warn, warn
+            assert page.locator("#pgo").is_disabled()
+
+        def cancel_print_job():
+            reset_ipp(hold=True)
+            open_fresh(page, base)
+            page.wait_for_function("document.querySelector('#pstate').textContent.includes('空闲')")
+            page.set_input_files("#fileInput", str(TEST_PDF))
+            page.click("#pgo")
+            page.wait_for_function("document.querySelector('#pmsg').textContent.includes('任务 #')", timeout=10000)
+            page.click("#pcancel")
+            page.wait_for_function("document.querySelector('#pmsg').className === 'warn'", timeout=10000)
+            assert "已取消" in page.locator("#pmsg").inner_text()
+            assert len(Mock.ipp_cancels) >= 1
+
+        def scan_to_print_copy_flow():
+            reset_ipp()
+            setup([("page", COLOR[0]), ("page", COLOR[1]), ("404",)])
+            msg, cls, _ = run_scan(page, base)
+            assert cls == "ok", (msg, cls)
+            page.locator(".batch .blinks button", has_text="打印这份").click()
+            assert page.locator("#printPanel").is_visible()
+            assert page.locator("#pqueue .pfile").count() == 1
+            page.click("#pgo")
+            page.wait_for_function("document.querySelector('#pmsg').className === 'ok'", timeout=15000)
+            assert len(Mock.ipp_jobs) == 1
+            j = next(iter(Mock.ipp_jobs.values()))
+            r = PdfReader(io.BytesIO(j["doc"]))
+            assert len(r.pages) == 2
+
         page.on("dialog", lambda d: d.accept())
-        for name, fn in [("multi_page_pdf", multi_page_pdf), ("gray_pdf_410_completed", gray_pdf_410_completed),
+        for name, fn in [("default_tab_is_print", default_tab_is_print),
+                         ("print_pdf_duplex_ranges", print_pdf_duplex_ranges),
+                         ("print_images_to_a4_pdf", print_images_to_a4_pdf),
+                         ("reject_office_and_invalid", reject_office_and_invalid),
+                         ("cancel_print_job", cancel_print_job),
+                         ("scan_to_print_copy_flow", scan_to_print_copy_flow),
+                         ("multi_page_pdf", multi_page_pdf), ("gray_pdf_410_completed", gray_pdf_410_completed),
                          ("jpeg_mode", jpeg_mode), ("cut_mid_page", cut_mid_page),
                          ("canceled_at_device", canceled_at_device), ("adf_jam", adf_jam),
                          ("missing_pages_warning", missing_pages_warning), ("user_cancel", user_cancel),
